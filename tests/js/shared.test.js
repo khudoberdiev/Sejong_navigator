@@ -1232,6 +1232,38 @@ test("placeTranslation: below the pop-up, else above / beside, never over its bu
   ok(full.x >= 8 && full.y >= 8 && box.right <= 1192 && box.bottom <= 792, JSON.stringify(full));
 });
 
+const P = S.compilePhrasebook(PHRASEBOOK.phrases);
+
+test("phrasebook: whole messages, spaces and punctuation ignored", () => {
+  eq(S.normalizePhrase(" 서비스  기간이\n아닙니다!! "), "서비스기간이아닙니다");
+  eq(S.normalizePhrase("「저장」되었습니다… (OK)"), "저장되었습니다OK");
+  eq(S.phraseFor("서비스 기간이 아닙니다.", P), "This service is not open right now.");
+  eq(S.phraseFor("서비스기간이 아닙니다", P), "This service is not open right now.");
+  eq(S.phraseFor("조회된 내역이 없습니다!", P), "No records found.");
+  eq(S.phraseFor("조회된 데이터가 없습니다.", P), "No records found."); // a variant
+  eq(S.phraseFor("저장되었습니다.", P), "Saved.");
+  eq(S.phraseFor("로그인 후 이용하시기 바랍니다.", P), "Please log in first.");
+  eq(S.phraseFor("세션이 만료되었습니다.", P), "Your session has expired.");
+});
+
+test("phrasebook: several sentences match only when each one is known", () => {
+  eq(S.phraseFor("세션이 만료되었습니다. 다시 로그인해 주세요.", P), "Your session has expired. Please log in again.");
+  eq(S.phraseFor("저장되었습니다.\n학사일정을 확인하세요.", P), "Saved. Please check the academic calendar.");
+  eq(S.phraseFor("저장되었습니다. 홍길동님 감사합니다.", P), null); // partly known: the translator decides
+  eq(S.phraseFor("성적 조회 기간이 곧 시작됩니다.", P), null);
+  eq(S.phraseFor("저장되었습니다 추가", P), null);                // no substring matches
+  eq(S.phraseFor("Session TimeOut", P), null);
+  eq(S.phraseFor("저장되었습니다.", S.compilePhrasebook([])), null);
+});
+
+test("phrasebook: every entry matches itself; English is English", () => {
+  for (const p of PHRASEBOOK.phrases) {
+    for (const ko of [].concat(p.ko)) eq(S.phraseFor(ko, P), p.en);
+    ok(!S.hasHangul(p.en), p.en);
+  }
+  ok(PHRASEBOOK.phrases.length >= 40);
+});
+
 test("overlay texts come from messages.json", () => {
   eq(T("popup_translated_by"), "Translated by Sejong Navigator");
   ok(T("popup_key_terms") && T("popup_gloss_only") && T("popup_overlay_label") && T("translating"));

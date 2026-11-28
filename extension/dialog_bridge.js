@@ -9,17 +9,19 @@
 //      page_hook.js:  sets data-sejong-nav-dialog = {"kind","message"}, fires "sejong-nav-dialog"
 //      this script:   reads it and sets data-sejong-nav-dialog-reply = the dialog text with English
 //      page_hook.js:  reads the reply, removes both attributes, opens the dialog.
-//    The setting and the glossary are loaded here at document_start, before the site's scripts
+//    Answer: the phrasebook's sentence (data/phrasebook.json: whole messages, the first time,
+//    no translator needed), else a translation this page already made, else the key words.
+//    The setting, the phrasebook and the glossary are loaded here at document_start, before the site's scripts
 //    have run for long, so page-load alerts are covered too.
 //
-// 2. LOCAL TRANSLATION for content.js's pop-up overlay (SejongLocalTranslate): the glossary and
-//    Chrome's on-device Translator API. Pop-up text is never sent anywhere or logged.
+// 2. LOCAL TRANSLATION for content.js's pop-up overlay (SejongLocalTranslate): the phrasebook,
+//    the glossary and Chrome's on-device Translator API. Pop-up text is never sent anywhere or logged.
 //
 // DEBUG (console, any context):  document.documentElement.dataset
 //   sejongNavHook:   "alert confirm"   page_hook.js has wrapped alert/confirm
 //   sejongNavBridge: "ready 298"       this script is listening; glossary loaded (298 terms)
 //                    "loading" / "off" (setting off) / "gone" (extension reloaded: reload the tab)
-//   sejongNavLast:   what the last alert/confirm got: "key words 3", "translated", "no Korean",
+//   sejongNavLast:   what the last alert/confirm got: "phrasebook", "key words 3", "translated", "no Korean",
 //                    "no glossary words", "off", "glossary not loaded yet" (never the text itself)
 (() => {
   const S = globalThis.SejongShared;
@@ -41,6 +43,7 @@
   const t = (key, subs) => I.t(key, subs);
   let enabled = true;        // Settings → "Translate Korean pop-ups"
   let glossary = null;       // S.compileGlossary(extension/data/glossary.json)
+  let phrasebook = S.compilePhrasebook([]); // S.compilePhrasebook(extension/data/phrasebook.json)
   let glossaryLoad = null;
   let translator = null;     // Chrome's Translator, once created
   const mtCache = new Map(); // message → English, in memory only (the same alert again); never stored
@@ -56,6 +59,7 @@
     if (!glossaryLoad) {
       glossaryLoad = C.send({ type: "glossary:get" }).then((a) => {
         glossary = S.compileGlossary(a && a.ok && a.data ? a.data.terms : []);
+        phrasebook = S.compilePhrasebook(a && a.ok && a.data ? a.data.phrases : []);
         markBridge();
         return glossary;
       });
@@ -79,9 +83,15 @@
     }
   }
 
-  // Korean → English on this computer, glossary terms protected (S.translateWithGlossary).
+  // The phrasebook's English for this whole message, or null (synchronous; null until loaded).
+  const phrase = (text) => S.phraseFor(text, phrasebook);
+
+  // Korean → English on this computer: the phrasebook, else the translator with the glossary
+  // terms protected (S.translateWithGlossary).
   async function translate(text) {
     const g = await loadGlossary();
+    const known = phrase(text);
+    if (known) return known;
     if ((await translatorState()) !== "ready") throw new Error("no translator");
     return S.translateWithGlossary(text, g, (part) => translator.translate(part));
   }
@@ -105,11 +115,12 @@
     try { message = String(JSON.parse(root.getAttribute(ATTR.request)).message); } catch (e) { return; }
     if (!S.hasHangul(message)) return mark(ATTR.last, "no Korean");
     if (message.length > S.POPUP_MAX_TEXT) return mark(ATTR.last, "too long");
-    const english = mtCache.get(message) || null;
-    const gloss = glossary ? S.glossaryGloss(message, glossary) : [];
+    const known = phrase(message);
+    const english = known || mtCache.get(message) || null;
+    const gloss = english || !glossary ? [] : S.glossaryGloss(message, glossary);
     const reply = S.dialogText(message, english, gloss, t);
     if (reply) root.setAttribute(ATTR.reply, reply);
-    mark(ATTR.last, english ? "translated" : !glossary ? "glossary not loaded yet"
+    mark(ATTR.last, known ? "phrasebook" : english ? "translated" : !glossary ? "glossary not loaded yet"
       : gloss.length ? `key words ${gloss.length}` : "no glossary words");
     if (!english) setTimeout(() => warm(message), 0); // runs once the dialog is closed
   };
@@ -143,6 +154,6 @@
   });
 
   globalThis.SejongLocalTranslate = Object.freeze({
-    alive: () => C.alive(), loadGlossary, translatorState, translate, download,
+    alive: () => C.alive(), loadGlossary, phrase, translatorState, translate, download,
   });
 })();

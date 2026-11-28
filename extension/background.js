@@ -461,13 +461,16 @@ async function answerCard(query) {
 
 // ------------------------------------------------------------------ 5. pop-up translation glossary
 
-// data/glossary.json + the menu names (scripts/build_menu_map.py writes the extension's copy).
-// Only the glossary goes to content.js; the pop-up text is never sent here.
+// data/glossary.json + the menu names, and data/phrasebook.json (whole messages with a ready
+// English sentence); scripts/build_menu_map.py writes the extension's copies. They go to
+// dialog_bridge.js; the pop-up text is never sent here.
 let glossaryCache = null;
 async function glossaryTerms() {
   if (!glossaryCache) {
-    glossaryCache = await fetch(chrome.runtime.getURL("data/glossary.json")).then((r) => r.json())
-      .then((g) => ({ terms: g.terms || [] })).catch(() => ({ terms: [] }));
+    const read = (file, key) => fetch(chrome.runtime.getURL(file)).then((r) => r.json())
+      .then((data) => data[key] || []).catch(() => []);
+    const [terms, phrases] = await Promise.all([read("data/glossary.json", "terms"), read("data/phrasebook.json", "phrases")]);
+    glossaryCache = { terms, phrases };
   }
   return glossaryCache;
 }
@@ -511,7 +514,7 @@ const HANDLERS = {
   },
 
   "labels:get": () => labelPairs(),
-  "glossary:get": () => glossaryTerms(), // the pop-up translation's glossary (no page text comes here)
+  "glossary:get": () => glossaryTerms(), // glossary + phrasebook for the pop-up translation (no page text comes here)
 
   // ---- the floating widget (a content script: it cannot read extension files itself)
   "ui:tabId": (m, sender) => (sender.tab ? sender.tab.id : null),

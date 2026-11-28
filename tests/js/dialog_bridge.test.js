@@ -37,7 +37,7 @@ globalThis.chrome = {
     sendMessage(msg) {
       if (GONE) invalid();
       SENT.push(JSON.stringify(msg));
-      if (msg.type === "glossary:get") return Promise.resolve({ ok: true, data: { terms: GLOSSARY.terms } });
+      if (msg.type === "glossary:get") return Promise.resolve({ ok: true, data: { terms: GLOSSARY.terms, phrases: PHRASEBOOK.phrases } });
       return Promise.resolve({ ok: false, error: "no handler" });
     },
     getURL: (p) => "chrome-extension://fake/" + p,
@@ -56,7 +56,7 @@ function test(name, fn) { try { fn(); passed++; } catch (e) { failures.push(`${n
 function eq(a, b) { const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) throw new Error(`expected ${y}, got ${x}`); }
 function ok(v, m) { if (!v) throw new Error(m || "expected a truthy value"); }
 const attr = (k) => document.documentElement.getAttribute(k);
-const MSG = "성적 조회 기간이 아닙니다.";
+const MSG = "성적 조회 기간이 곧 시작됩니다."; // not in the phrasebook: key words
 const T = (key) => EN_MESSAGES[key].message;
 
 test("the hook is installed and says so on <html>", () => {
@@ -96,6 +96,20 @@ whenReady(() => {
     ok(!/sexual/i.test(shown));
     eq(attr("data-sejong-nav-last"), "key words 3");
     eq([attr("data-sejong-nav-dialog"), attr("data-sejong-nav-dialog-reply")], [null, null]); // cleaned up
+  });
+
+  test("phrasebook: a known message gets the full English sentence the first time", () => {
+    const queued = TIMERS.length;
+    NATIVE.length = 0;
+    alert("서비스 기간이 아닙니다.");
+    eq(NATIVE, ["서비스 기간이 아닙니다.\n\n" + T("dialog_english_heading") + "\nThis service is not open right now."]);
+    eq(attr("data-sejong-nav-last"), "phrasebook");
+    NATIVE.length = 0;
+    alert(" 조회된  내역이 없습니다 ");          // other spacing, no full stop
+    alert("세션이 만료되었습니다.\n다시 로그인해 주세요."); // two known sentences
+    ok(NATIVE[0].endsWith("\nNo records found."), NATIVE[0]);
+    ok(NATIVE[1].endsWith("\nYour session has expired. Please log in again."), NATIVE[1]);
+    eq(TIMERS.length, queued); // known messages need no background translation
   });
 
   test("confirm(): English added, the site's return value unchanged", () => {

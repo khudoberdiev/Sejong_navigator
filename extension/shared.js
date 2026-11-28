@@ -11,7 +11,7 @@
 // Item ids are a hash of (site + the label path inside the page's menu), e.g. "sjpt.m1x9k2a".
 // The same menu entry recorded again on another page gets the same id, so recordings merge.
 //
-// Pop-up translation (popupTrigger, popupMessageText, the glossary, placeTranslation): see the
+// Pop-up translation (popupTrigger, popupMessageText, the glossary, the phrasebook, placeTranslation): see the
 // "pop-up translation" section.
 //
 // Finding items on a page (decodeEntities, labelKey, siteNames, selectorsFor, englishName) and
@@ -1210,6 +1210,40 @@
     });
   }
 
+  // ---- phrasebook (data/phrasebook.json): whole site messages with a ready English sentence,
+  // shown at once without a translator. Spaces, punctuation and symbols are ignored when
+  // comparing (same rule as normalize_phrase in scripts/build_menu_map.py).
+  const PHRASE_IGNORED = /[\s\p{P}\p{S}]/gu;
+  function normalizePhrase(text) {
+    return String(text == null ? "" : text).normalize("NFC").replace(PHRASE_IGNORED, "");
+  }
+
+  // phrases: [{ko: string | [variants], en}] → {byKey: Map(normalized ko → en)}
+  function compilePhrasebook(phrases) {
+    const byKey = new Map();
+    for (const p of phrases || []) {
+      if (!p || !p.en) continue;
+      for (const ko of [].concat(p.ko || [])) {
+        const key = normalizePhrase(ko);
+        if (key && hasHangul(key) && !byKey.has(key)) byKey.set(key, p.en);
+      }
+    }
+    return { byKey };
+  }
+
+  // The English for a whole message, or null. A message of several sentences (or lines) matches
+  // when EVERY sentence is in the phrasebook; a partly known message goes to the translator.
+  function phraseFor(text, phrasebook) {
+    const book = phrasebook && phrasebook.byKey ? phrasebook : compilePhrasebook(phrasebook && phrasebook.phrases);
+    if (!book.byKey.size) return null;
+    const whole = book.byKey.get(normalizePhrase(text));
+    if (whole) return whole;
+    const sentences = String(text || "").split(/[.!?。？！\n]+/).map(normalizePhrase).filter(Boolean);
+    if (sentences.length < 2) return null;
+    const english = sentences.map((s) => book.byKey.get(s));
+    return english.every(Boolean) ? english.join(" ") : null;
+  }
+
   // Where the overlay goes: below the pop-up, else above, right, left (all fully on screen and
   // not over the pop-up). If none fits, the spot on screen that covers none of `avoid` (the
   // pop-up's buttons) and the least of the pop-up. popup/avoid: rects; size {width, height}.
@@ -1269,6 +1303,6 @@
     WIDGET_MODES, DEFAULT_WIDGET_MODE, WIDGET_MARGIN, widgetMode, clampWidget, placeWidget,
     POPUP_SELECTOR, POPUP_SEMANTIC, POPUP_SITE, POPUP_MAX_TEXT, popupTrigger, popupMessageText,
     compileGlossary, glossaryMatches, glossaryGloss, prepareTranslation, finishTranslation, translateWithGlossary,
-    placeTranslation, dialogText,
+    placeTranslation, dialogText, normalizePhrase, compilePhrasebook, phraseFor,
   });
 })(globalThis);

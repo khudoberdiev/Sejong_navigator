@@ -31,7 +31,8 @@
 //   modals: S.popupTrigger), never page text, menus or tables. In the frame of the pop-up, its
 //   message text (no buttons, nothing hidden: S.popupMessageText) is translated Korean → English
 //   ON THIS COMPUTER (Chrome's built-in Translator API; Sejong terms from the glossary are
-//   protected first, S.translateWithGlossary; no translator = a glossary-only gloss) and shown in
+//   protected first, S.translateWithGlossary; a known message = the phrasebook's sentence at
+//   once; no translator = a glossary-only gloss) and shown in
 //   our own dark overlay next to the pop-up, while it is open. alert()/confirm() get the English
 //   inside the dialog (page_hook.js + dialog_bridge.js, both at document_start). Pop-up text is never sent anywhere or logged.
 (() => {
@@ -793,7 +794,11 @@
     const job = (o.job = {});
     const stale = () => overlay !== o || o.job !== job;
     setBody(o, [makeNode("div", "note", t("translating"))]);
-    const [g, state] = await Promise.all([L.loadGlossary(), L.translatorState()]);
+    const g = await L.loadGlossary();
+    if (stale()) return;
+    const known = L.phrase(text); // a known site message: the full sentence at once, no translator
+    if (known) return setBody(o, [makeNode("div", "text", known)]);
+    const state = await L.translatorState();
     if (stale()) return;
     if (state === "ready") {
       try {

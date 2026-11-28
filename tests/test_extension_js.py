@@ -57,6 +57,7 @@ def js_run(tmp_path_factory):
         + "const EN_MESSAGES = " + MESSAGES.read_text(encoding="utf-8") + ";\n"
         + "const USED_KEYS = " + json.dumps(sorted(used_message_keys())) + ";\n"
         + "const GLOSSARY = " + (EXT / "data" / "glossary.json").read_text(encoding="utf-8") + ";\n"
+        + "const PHRASEBOOK = " + (EXT / "data" / "phrasebook.json").read_text(encoding="utf-8") + ";\n"
         + (ROOT / "tests" / "js" / "shared.test.js").read_text(encoding="utf-8"),
         encoding="utf-8",
     )

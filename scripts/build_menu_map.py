@@ -34,6 +34,10 @@ checked the same way: item ids exist, message keys exist, every row's related_hi
 data/glossary.json (Sejong terms for the pop-up translation, hand-written) is checked and merged
 with every menu item's name_ko -> name_en (without a note like "(home)"); a Korean name with two
 different English names is left out. The result goes to extension/data/glossary.json.
+
+data/phrasebook.json (whole messages with a ready English sentence, hand-written) is checked:
+Korean ko (a string or a list), English en, and no message twice after normalize_phrase
+(spaces and punctuation ignored, as in extension/shared.js). Copied to extension/data/phrasebook.json.
 """
 from __future__ import annotations
 
@@ -42,6 +46,7 @@ import html
 import json
 import re
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -63,6 +68,8 @@ ANSWERS_COPY = ROOT / "extension" / "data" / "answers.json"
 GLOSSARY = ROOT / "data" / "glossary.json"
 GLOSSARY_COPY = ROOT / "extension" / "data" / "glossary.json"
 HANGUL = re.compile(r"[가-힣]")
+PHRASEBOOK = ROOT / "data" / "phrasebook.json"
+PHRASEBOOK_COPY = ROOT / "extension" / "data" / "phrasebook.json"
 MESSAGES = ROOT / "extension" / "_locales" / "en" / "messages.json"
 # A query parameter that identifies a login or a person: never stored (privacy).
 SENSITIVE_QUERY = re.compile(r"[?&;](token|session|sessionid|sid|jsessionid|auth|ticket|key)=", re.IGNORECASE)
@@ -323,6 +330,46 @@ def check_glossary(glossary: dict) -> list[str]:
     return problems
 
 
+def normalize_phrase(text: str) -> str:
+    """A message as the phrasebook compares it: NFC, without spaces, punctuation or symbols.
+    Same rule as S.normalizePhrase in extension/shared.js (/[\\s\\p{P}\\p{S}]/gu)."""
+    return "".join(c for c in unicodedata.normalize("NFC", text)
+                   if not (c.isspace() or unicodedata.category(c)[0] in "PSZ"))
+
+
+def check_phrasebook(phrasebook: dict) -> list[str]:
+    """Problems in data/phrasebook.json: Korean ko (string or list), English en, no duplicates."""
+    problems, seen = [], {}
+    phrases = phrasebook.get("phrases")
+    if not isinstance(phrases, list) or not phrases:
+        return ["phrasebook.json: no phrases"]
+    for i, entry in enumerate(phrases):
+        variants = entry.get("ko")
+        variants = [variants] if isinstance(variants, str) else variants
+        en = entry.get("en")
+        if not isinstance(en, str) or not en.strip() or HANGUL.search(en):
+            problems.append(f"phrasebook.json: phrase {i}: 'en' must be English text ({entry!r})")
+        if not isinstance(variants, list) or not variants:
+            problems.append(f"phrasebook.json: phrase {i}: 'ko' must be a string or a list")
+            continue
+        for ko in variants:
+            if not isinstance(ko, str) or not HANGUL.search(ko):
+                problems.append(f"phrasebook.json: phrase {i}: {ko!r} is not Korean")
+                continue
+            key = normalize_phrase(ko)
+            if key in seen:
+                problems.append(f"phrasebook.json: {ko!r} is the same message as {seen[key]!r}")
+            seen[key] = ko
+    return problems
+
+
+def render_phrasebook(phrasebook: dict) -> str:
+    """The exact text of extension/data/phrasebook.json (the phrases only, one per line)."""
+    lines = [json.dumps({"ko": p["ko"], "en": p["en"]}, ensure_ascii=False) for p in phrasebook["phrases"]]
+    return ('{\n "_comment": "Copied by scripts/build_menu_map.py from data/phrasebook.json. Do not edit.",\n'
+            ' "phrases": [\n  ' + ",\n  ".join(lines) + "\n ]\n}\n")
+
+
 def merge_glossary(glossary: dict, items: list[dict]) -> dict:
     """The hand-written terms, then every menu name_ko -> name_en (without its note) that the
     hand-written terms do not already cover and menu_skip does not list. Korean names with two different English names are
@@ -379,7 +426,7 @@ def print_summary(summary: dict, wrote: bool) -> None:
     print("checks passed: fields, sites, unique ids, parents exist, no cycles, one root, cross-site links")
     if wrote:
         print(f"wrote {OUTPUT.relative_to(ROOT)}, {EXTENSION_COPY.relative_to(ROOT)}, {ANSWERS_COPY.relative_to(ROOT)}"
-              f" and {GLOSSARY_COPY.relative_to(ROOT)}")
+              f", {GLOSSARY_COPY.relative_to(ROOT)} and {PHRASEBOOK_COPY.relative_to(ROOT)}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -400,13 +447,16 @@ def main(argv: list[str] | None = None) -> int:
         json.loads(CALENDAR_RULES.read_text(encoding="utf-8")), json.loads(CALENDAR.read_text(encoding="utf-8")), items, messages)
     glossary = json.loads(GLOSSARY.read_text(encoding="utf-8"))
     problems += check_glossary(glossary)
+    phrasebook = json.loads(PHRASEBOOK.read_text(encoding="utf-8"))
+    problems += check_phrasebook(phrasebook)
     if problems:
         print(f"answers NOT built, {len(problems)} problem(s):", file=sys.stderr)
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
         return 1
     outputs = {OUTPUT: text, EXTENSION_COPY: text, ANSWERS_COPY: render_answers(answers),
-               GLOSSARY_COPY: render_glossary(merge_glossary(glossary, items))}
+               GLOSSARY_COPY: render_glossary(merge_glossary(glossary, items)),
+               PHRASEBOOK_COPY: render_phrasebook(phrasebook)}
     if args.check:
         stale = [p for p, want in outputs.items() if not p.exists() or p.read_text(encoding="utf-8") != want]
         print_summary(summary, wrote=False)

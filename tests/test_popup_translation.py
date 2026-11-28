@@ -195,6 +195,7 @@ def test_alert_bridge_end_to_end(tmp_path):
     script.write_text(
         "const EN_MESSAGES = " + (EXT / "_locales" / "en" / "messages.json").read_text(encoding="utf-8") + ";\n"
         + "const GLOSSARY = " + (EXT / "data" / "glossary.json").read_text(encoding="utf-8") + ";\n"
+        + "const PHRASEBOOK = " + (EXT / "data" / "phrasebook.json").read_text(encoding="utf-8") + ";\n"
         + prelude + "\n"
         + "\n".join((EXT / f).read_text(encoding="utf-8") for f in ("shared.js", "context.js", "i18n.js", "dialog_bridge.js", "page_hook.js"))
         + "\n" + tests, encoding="utf-8")
@@ -203,4 +204,46 @@ def test_alert_bridge_end_to_end(tmp_path):
     lines = [line for line in proc.stdout.splitlines() if line.startswith("RESULT ")]
     assert lines, proc.stdout + proc.stderr
     result = json.loads(lines[0][7:])
-    assert result["failures"] == [] and result["passed"] == 10, result
+    assert result["failures"] == [] and result["passed"] == 11, result
+
+
+# --------------------------------------------------------------------- phrasebook
+
+
+def test_phrasebook_is_checked_and_copied():
+    source = json.loads(build.PHRASEBOOK.read_text(encoding="utf-8"))
+    assert build.check_phrasebook(source) == []
+    assert build.PHRASEBOOK_COPY.read_text(encoding="utf-8") == build.render_phrasebook(source), "run scripts/build_menu_map.py"
+    english = {build.normalize_phrase(ko): p["en"] for p in source["phrases"] for ko in ([p["ko"]] if isinstance(p["ko"], str) else p["ko"])}
+    assert english[build.normalize_phrase("서비스 기간이 아닙니다.")] == "This service is not open right now."
+    assert english[build.normalize_phrase("조회된 내역이 없습니다.")] == "No records found."
+    assert english[build.normalize_phrase("저장되었습니다.")] == "Saved."
+    assert english[build.normalize_phrase("세션이 만료되었습니다.")] == "Your session has expired."
+    assert english[build.normalize_phrase("로그인이 필요합니다.")] == "Please log in first."
+
+
+def test_check_phrasebook_reports_bad_entries():
+    problems = build.check_phrasebook({"phrases": [
+        {"ko": "저장되었습니다.", "en": "Saved."},
+        {"ko": ["저장 되었습니다!"], "en": "Saved again."},  # the same message after normalizing
+        {"ko": "Saved", "en": "Saved."},                     # not Korean
+        {"ko": "삭제되었습니다.", "en": "삭제"},              # en not English
+        {"ko": [], "en": "Empty."},
+    ]})
+    assert len(problems) == 4, problems
+    assert build.check_phrasebook({"phrases": []}) == ["phrasebook.json: no phrases"]
+
+
+@pytest.mark.skipif(not JSC.exists(), reason="needs macOS JavaScriptCore (jsc)")
+def test_phrase_normalizing_is_the_same_in_python_and_js(tmp_path):
+    samples = ["서비스 기간이 아닙니다.", " 조회된  내역이\n없습니다!! ", "「저장」되었습니다… (OK)", "로그인 후 이용 가능합니다~",
+               "세션이 만료되었습니다. 다시 로그인해 주세요.", "※ 권한이 없습니다 ★", "１２３ 신청"]
+    phrasebook = json.loads(build.PHRASEBOOK.read_text(encoding="utf-8"))
+    samples += [ko for p in phrasebook["phrases"] for ko in ([p["ko"]] if isinstance(p["ko"], str) else p["ko"])]
+    script = tmp_path / "norm.js"
+    script.write_text((EXT / "shared.js").read_text(encoding="utf-8") + "\n"
+                      + f"print(JSON.stringify({json.dumps(samples, ensure_ascii=False)}.map(globalThis.SejongShared.normalizePhrase)));",
+                      encoding="utf-8")
+    proc = subprocess.run([str(JSC), str(script)], capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout.strip().splitlines()[-1]) == [build.normalize_phrase(s) for s in samples]
