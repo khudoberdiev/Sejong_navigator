@@ -578,7 +578,27 @@
   },
   "hint_room_booking": {
     "message": "Pick a room, then a time. Rooms must be booked for at least half their capacity.",
-    "description": "Shown when a guide to a room booking finishes (libseat opened in a new tab)."
+    "description": "Hint (data/hints.json): a guide to a room booking finished (libseat opened in a new tab)."
+  },
+  "hint_press_next": {
+    "message": "Press 다음 (Next) first to see your bill.",
+    "description": "Hint (data/hints.json): SJPT 등록이력조회/고지서출력."
+  },
+  "hint_registration_period": {
+    "message": "This page only works during its registration period.",
+    "description": "Hint (data/hints.json): SJPT registration pages (수강신청, 수강철회신청, 계절학기 …)."
+  },
+  "hint_grades_period": {
+    "message": "Grades appear only during the grade-check period (after course evaluation).",
+    "description": "Hint (data/hints.json): SJPT 당학기성적조회."
+  },
+  "hint_see_dates": {
+    "message": "See dates",
+    "description": "Button next to a hint: opens the academic-calendar card for that page."
+  },
+  "hint_button_shown": {
+    "message": "The button is outlined on the page.",
+    "description": "Added to a hint while its button (target_selector) is highlighted as an extra step."
   },
   "hint_new_tab_external": {
     "message": "It opens in a new tab.",

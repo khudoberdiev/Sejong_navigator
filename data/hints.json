@@ -1,0 +1,14 @@
+{
+ "_comment": "AI-generated — to be rewritten by me. In-page hints for tricky pages, keyed by menu item id: shown in the widget's Done state when a guide reaches that item. hint: a message key (extension/_locales/en/messages.json). target_selector: a button on that page to highlight as an optional extra step (null = none). calendar_topic: a related_hint of data/calendar.json; \"See dates\" opens that topic's calendar card (GET /calendar?topic=...). Static per item: the page's content is never read to decide anything. scripts/build_menu_map.py checks it and copies it to extension/data/hints.json.",
+ "hints": [
+  {"id": "sjpt.registration_history_tuition_bill_print", "hint": "hint_press_next", "target_selector": null, "calendar_topic": null},
+  {"id": "sjpt.course_registration", "hint": "hint_registration_period", "target_selector": null, "calendar_topic": "course registration"},
+  {"id": "sjpt.course_withdrawal_application", "hint": "hint_registration_period", "target_selector": null, "calendar_topic": "course withdrawal"},
+  {"id": "sjpt.seasonal_semester_course_request", "hint": "hint_registration_period", "target_selector": null, "calendar_topic": "course opening request"},
+  {"id": "sjpt.seasonal_semester_course_drop", "hint": "hint_registration_period", "target_selector": null, "calendar_topic": null},
+  {"id": "sjpt.current_semester_grades", "hint": "hint_grades_period", "target_selector": null, "calendar_topic": "grades"},
+  {"id": "library.studyroom_booking", "hint": "hint_room_booking", "target_selector": null, "calendar_topic": null},
+  {"id": "library.cinemaroom_booking", "hint": "hint_room_booking", "target_selector": null, "calendar_topic": null},
+  {"id": "library.slounge_booking", "hint": "hint_room_booking", "target_selector": null, "calendar_topic": null}
+ ]
+}

@@ -41,7 +41,8 @@ def used_message_keys():
     answers = json.loads((ROOT / "data" / "answers.json").read_text(encoding="utf-8"))
     for answer in answers["answers"]:
         keys |= {answer["message"], *(a["label"] for a in answer["actions"])}
-    keys |= set(answers["done_hints"].values())
+    hints = json.loads((ROOT / "data" / "hints.json").read_text(encoding="utf-8"))
+    keys |= {h["hint"] for h in hints["hints"]}  # in-page hints: ui.js/widget.js show t(last.hint)
     # the calendar card: note keys from the rules and core/calendar.py, labels from the backend
     rules = json.loads((ROOT / "data" / "calendar_rules.json").read_text(encoding="utf-8"))
     keys |= {c["note"] for c in rules["concepts"] if c.get("note")}
@@ -58,6 +59,7 @@ def js_run(tmp_path_factory):
         + "const USED_KEYS = " + json.dumps(sorted(used_message_keys())) + ";\n"
         + "const GLOSSARY = " + (EXT / "data" / "glossary.json").read_text(encoding="utf-8") + ";\n"
         + "const PHRASEBOOK = " + (EXT / "data" / "phrasebook.json").read_text(encoding="utf-8") + ";\n"
+        + "const HINTS = " + (EXT / "data" / "hints.json").read_text(encoding="utf-8") + ";\n"
         + (ROOT / "tests" / "js" / "shared.test.js").read_text(encoding="utf-8"),
         encoding="utf-8",
     )

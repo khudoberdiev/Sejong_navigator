@@ -60,6 +60,7 @@ chrome.action.onClicked.addListener(async (tab) => {
 async function closeWidget() {
   await chrome.storage.local.set({ widgetHidden: true });
   if (S.isGuide(await getGuide())) await endGuide("stopped");
+  await clearExtra();
   return true;
 }
 
@@ -81,8 +82,9 @@ async function apiGet(path, params) {
 // The academic-calendar card (backend GET /calendar: core/calendar.py), or null. today: the
 // user's local date. Its buttons name menu items by id: the full items come from the bundled
 // menu map (the UI routes to them like to a search result).
+// query: a free-text question (q), or {topic} for a hint's "See dates" (an exact lookup).
 async function calendarCard(query, today) {
-  const params = { q: query };
+  const params = typeof query === "object" && query ? { topic: String(query.topic || "") } : { q: query };
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(today || ""))) params.today = today;
   const card = await apiGet("/calendar", params);
   if (!card) return null;
@@ -162,9 +164,13 @@ async function scanTab(tabId) {
 //   guideView:<tabId>  { startedAt, shown, step, sejong, korOnly, injectFailed, at }  what that tab highlights now
 //                      (korOnly: index of the next step if it exists only in Korean mode, else -1;
 //                      injectFailed: a Sejong page where the content script could not be injected)
-//   guideLast          { outcome: "finished" | "stopped", targetId, name, at, already, hint }
+//   guideLast          { outcome: "finished" | "stopped", targetId, name, at, already, hint, calendarTopic, extra }
 //                      (already: started on the target page itself; hint: a message key from
-//                      data/answers.json done_hints, for where the guide cannot follow)
+//                      data/hints.json for what to do next on that page; calendarTopic: its
+//                      "See dates"; extra: its button is highlighted as an extra step)
+//   guideExtra         { tabId, selector, site, targetId, startedAt }  the optional extra step: a
+//                      hint's target_selector, highlighted in that tab until clicked, a new guide,
+//                      Stop or the widget's ×
 const GUIDE = "activeGuide";
 const viewKey = (tabId) => `guideView:${tabId}`;
 const SEJONG_TABS = ["portal", "sjpt", "ecampus", "library"].map((h) => `*://${h}.sejong.ac.kr/*`);
@@ -253,7 +259,7 @@ async function runGuide(tabId, starting = false) {
   // (S.planGuide: done steps, context steps, which step to highlight.)
   const plan = S.planGuide(guide, S.stepsOnPage(guide.route, tab && tab.url), probes);
   if (plan.finished) { // the target page itself is open (also libseat, where nothing answers)
-    const ended = await endGuide("finished", { startedAt: guide.startedAt, already: starting });
+    const ended = await endGuide("finished", { startedAt: guide.startedAt, already: starting, tabId });
     if (ended) return { active: false, finished: true };
   }
   const last = guide.route.length - 1;
@@ -311,6 +317,7 @@ async function clearGuideEverywhere() {
 async function startGuide(tabId, path, targetId) {
   const guide = S.newGuide(path, targetId, Date.now());
   if (!S.isGuide(guide)) throw new Error(t("no_path_to_follow"));
+  await chrome.storage.session.remove(EXTRA);
   await updateGuide(() => null);
   await clearGuideEverywhere();
   await chrome.storage.session.remove("guideLast");
@@ -319,7 +326,7 @@ async function startGuide(tabId, path, targetId) {
 }
 
 // opts.startedAt: end only that guide (a page check may race with a new guide:start).
-// → true if a guide was ended
+// opts.tabId: the tab it finished in (where a hint's button is highlighted). → true if a guide was ended
 async function endGuide(outcome, opts = {}) {
   let before = null;
   await updateGuide((g) => {
@@ -328,15 +335,60 @@ async function endGuide(outcome, opts = {}) {
     return null;
   });
   if (opts.startedAt !== undefined && !before) return false;
+  await chrome.storage.session.remove(EXTRA);
   await clearGuideEverywhere();
   if (S.isGuide(before)) {
     const target = before.route[before.route.length - 1];
-    const hint = outcome === "finished" ? S.doneHint(await answerRules(), before.targetId) : null;
+    const info = outcome === "finished" ? S.hintFor(await hintRules(), before.targetId) : null;
+    const extra = info && info.target_selector && opts.tabId !== undefined
+      ? { tabId: opts.tabId, selector: info.target_selector, site: target.site, targetId: before.targetId, startedAt: before.startedAt }
+      : null;
     await chrome.storage.session.set({ guideLast: {
       outcome, targetId: before.targetId, name: target.name_ko || S.englishName(target) || target.id, at: Date.now(),
-      already: !!opts.already, hint,
+      already: !!opts.already, hint: info ? info.hint : null, calendarTopic: info ? info.calendar_topic : null, extra: !!extra,
     } });
+    if (extra) {
+      await chrome.storage.session.set({ [EXTRA]: extra });
+      scheduleExtra(extra.tabId);
+    }
   }
+  return true;
+}
+
+// ---- the optional extra step: a hint's button (data/hints.json target_selector)
+
+const EXTRA = "guideExtra";
+let hintsCache = null;
+async function hintRules() {
+  if (!hintsCache) {
+    hintsCache = await fetch(chrome.runtime.getURL("data/hints.json")).then((r) => r.json()).catch(() => ({ hints: [] }));
+  }
+  return hintsCache;
+}
+
+// Highlight the hint's button in its tab: every frame looks for the selector (nothing else on
+// the page is read). The page may still be building it (SJPT): look again a few times.
+const extraTimers = {};
+function scheduleExtra(tabId, attempt = 0) {
+  clearTimeout(extraTimers[tabId]);
+  extraTimers[tabId] = setTimeout(async () => {
+    const { [EXTRA]: extra } = await chrome.storage.session.get(EXTRA);
+    if (!extra || extra.tabId !== tabId || S.isGuide(await getGuide())) return;
+    const frames = await framesOf(tabId).catch(() => []);
+    const answers = await Promise.all(frames.map((f) => sendToFrame(tabId, f.frameId, { type: "hint:show", extra })));
+    if (!answers.some((a) => a && a.shown) && attempt + 1 < GUIDE_DELAYS.length) scheduleExtra(tabId, attempt + 1);
+  }, GUIDE_DELAYS[attempt]);
+}
+
+// The button was clicked (the extra step is done), or the student moved on.
+async function clearExtra() {
+  const { [EXTRA]: extra } = await chrome.storage.session.get(EXTRA);
+  if (!extra) return false;
+  await chrome.storage.session.remove(EXTRA);
+  const frames = await framesOf(extra.tabId).catch(() => []);
+  await Promise.all(frames.map((f) => sendToFrame(extra.tabId, f.frameId, { type: "guide:clear", guiding: false })));
+  const { guideLast } = await chrome.storage.session.get("guideLast");
+  if (guideLast && guideLast.extra) await chrome.storage.session.set({ guideLast: Object.assign({}, guideLast, { extra: false }) });
   return true;
 }
 
@@ -351,7 +403,7 @@ async function guideClicked(msg, sender) {
     return finished ? undefined : r.guide;
   });
   if (finished) {
-    await endGuide("finished");
+    await endGuide("finished", { tabId: sender.tab ? sender.tab.id : undefined });
   } else if (msg.reuse && route) {
     // content.js kept the link from opening yet another tab: continue in the open one.
     const site = S.newTabSite(route, msg.index);
@@ -394,7 +446,11 @@ async function openSite(site, fromTabId) {
 }
 
 async function refreshIfGuiding(tabId) {
-  if (tabId !== undefined && S.isGuide(await getGuide())) scheduleGuide(tabId);
+  if (tabId === undefined) return;
+  if (S.isGuide(await getGuide())) return scheduleGuide(tabId);
+  // after a page load in the tab of the extra step: show its button again
+  const { [EXTRA]: extra } = await chrome.storage.session.get(EXTRA);
+  if (extra && extra.tabId === tabId) scheduleExtra(tabId);
 }
 // Switching tabs, and top-level page loads (also non-Sejong pages, so the panel can say so).
 chrome.tabs.onActivated.addListener(({ tabId }) => refreshIfGuiding(tabId));
@@ -439,7 +495,7 @@ async function labelPairs() {
 // ------------------------------------------------------------------ answer cards
 
 // data/answers.json (copied by scripts/build_menu_map.py): short answers shown above the search
-// results ("seat reservation": reading-room seats are issued at the kiosks), and done_hints.
+// results ("seat reservation": reading-room seats are issued at the kiosks).
 let answersCache = null;
 async function answerRules() {
   if (!answersCache) {
@@ -484,6 +540,7 @@ const HANDLERS = {
   "api:route": (m) => apiGet("/route", { from: m.from, to: m.to }), // → full items, in click order
   "ui:answer": (m) => answerCard(String(m.query || "")),
   "api:calendar": (m) => calendarCard(String(m.query || ""), m.today),
+  "api:calendarTopic": (m) => calendarCard({ topic: m.topic }, m.today), // a hint's "See dates"
 
   "rec:state": async () => recorderState(await withStore((s) => s), await isRecording()),
   "rec:setRecording": async (m) => {
@@ -505,7 +562,8 @@ const HANDLERS = {
 
   // From the panel ({tabId}: the active tab) or the widget (no tabId: the widget's own tab).
   "guide:start": (m, sender) => startGuide(m.tabId !== undefined ? m.tabId : sender.tab && sender.tab.id, m.path, m.targetId),
-  "guide:stop": () => endGuide("stopped"),
+  "guide:stop": async () => { await clearExtra(); return endGuide("stopped"); },
+  "hint:clicked": () => clearExtra(), // the hint's highlighted button was clicked: the extra step is done
   "guide:clicked": (m, sender) => guideClicked(m, sender),
   // From a content script (page or frame loaded, click) or from the panel ({tabId}).
   "guide:refresh": async (m, sender) => {

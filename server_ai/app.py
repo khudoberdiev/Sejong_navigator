@@ -45,7 +45,9 @@ ENDPOINTS = {
     "/search": lambda q: core.search(_required(q, "q"), _parse_k(q)),
     "/route": lambda q: core.route(_required(q, "from"), _required(q, "to")),
     "/suggest": lambda q: core.suggest(q.get("prefix", "")),
-    "/calendar": lambda q: core.calendar_answer(_required(q, "q"), q.get("today")),
+    # topic (an in-page hint's "See dates"): an exact lookup; else q, a free-text question
+    "/calendar": lambda q: (core.calendar_topic(q["topic"], q.get("today")) if "topic" in q
+                            else core.calendar_answer(_required(q, "q"), q.get("today"))),
 }
 
 

@@ -81,6 +81,7 @@
       const start = el("button", { class: "primary", text: t("show_me") });
       const open = el("button", { hidden: true });
       const stop = el("button", { text: t("stop") });
+      const dates = el("button", { hidden: true, text: t("hint_see_dates") }); // a finished guide's hint: its calendar card
       const status = el("p", { class: "muted status", "aria-live": "polite" });
       const noticeText = el("span");
       const noticeButton = el("button", { class: "primary" });
@@ -95,7 +96,7 @@
         el("h3", { text: t("calendar_title") }), calendarNote, calendarRows, calendarButtons,
         el("p", { class: "muted cal-source", text: t("calendar_source") }));
       const route = el("div", { class: "route", hidden: true },
-        el("h3", { text: t("click_path") }), crumbs, el("div", { class: "row" }, start, open, stop), status);
+        el("h3", { text: t("click_path") }), crumbs, el("div", { class: "row" }, start, open, stop), status, el("div", { class: "row" }, dates));
       const error = el("p", { class: "banner", hidden: !model.error, text: model.error });
 
       const checkbox = (key, label) => {
@@ -121,7 +122,7 @@
         select("uiLanguage", [["auto", t("ui_language_auto")], ...languages.map((l) => [l.code, l.name])], t("setting_ui_language")));
 
       container.replaceChildren(error, el("div", { class: "search-box" }, q, suggestions), calendar, answer, results, notice, route, settingsBox);
-      parts = { q, suggestions, results, route, crumbs, start, open, stop, status, error, notice, noticeText, noticeButton, answer, answerText, answerButtons,
+      parts = { q, suggestions, results, route, crumbs, start, open, stop, dates, status, error, notice, noticeText, noticeButton, answer, answerText, answerButtons,
         calendar, calendarNote, calendarRows, calendarButtons };
       wire();
       renderCalendar();
@@ -390,6 +391,7 @@
         model.targetId = guide.targetId;
       }
       parts.open.hidden = true;
+      parts.dates.hidden = true;
       if (!model.path.length) { parts.route.hidden = true; return; }
       parts.route.hidden = false;
 
@@ -408,6 +410,23 @@
       if (token !== renderToken || destroyed) return; // a newer render started while we asked
       renderCrumbs(parts.crumbs, S.trimRouteForSite(model.path, site));
       parts.status.textContent = S.idleMessage(model.path, model.targetId, guide, last, t);
+      const topic = last && last.targetId === model.targetId && !guide ? S.hintCalendarTopic(last) : null;
+      parts.dates.hidden = !topic;
+      parts.dates.onclick = topic ? () => showCalendarTopic(topic) : null;
+    }
+
+    // A hint's "See dates" (data/hints.json calendar_topic): that topic's calendar card, looked up
+    // exactly by the backend (GET /calendar?topic=…), shown where the search's card goes.
+    async function showCalendarTopic(topic) {
+      try {
+        model.calendar = await adapter.send({ type: "api:calendarTopic", topic, today: S.localISODate(new Date()) });
+      } catch (e) {
+        model.calendar = null;
+        showError(e);
+      }
+      if (destroyed || !parts) return;
+      renderCalendar();
+      if (model.calendar && parts.calendar.scrollIntoView) parts.calendar.scrollIntoView({ block: "nearest" });
     }
 
     // ---------------------------------------------------------------- settings and language
@@ -438,6 +457,7 @@
 
     return {
       refresh: () => renderGuide(),
+      showCalendarTopic: (topic) => showCalendarTopic(topic),
       focus: () => parts && parts.q.focus(),
       destroy: () => {
         destroyed = true;

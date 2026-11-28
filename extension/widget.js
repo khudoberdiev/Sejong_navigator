@@ -62,8 +62,9 @@
     const compactCrumbs = UI.el("ol", { class: "crumbs" });
     const compactEmpty = UI.el("p", { class: "muted" });
     const compactStop = UI.el("button", {});
+    const compactDates = UI.el("button", { hidden: true }); // a finished guide's hint: "See dates"
     const compactStatus = UI.el("p", { class: "muted status", "aria-live": "polite", hidden: true });
-    const compact = UI.el("div", { class: "sn-compact" }, compactCrumbs, compactStatus, compactEmpty, UI.el("div", { class: "row" }, compactStop));
+    const compact = UI.el("div", { class: "sn-compact" }, compactCrumbs, compactStatus, compactEmpty, UI.el("div", { class: "row" }, compactStop, compactDates));
     const full = UI.el("div", { class: "sn-full" });
     const card = UI.el("div", { class: "sn-card" }, head, compact, full);
     const box = UI.el("div", { class: "sn-widget" }, pill, closePill, card);
@@ -103,6 +104,7 @@
         button.setAttribute("aria-label", t("close"));
       }
       compactStop.textContent = t("stop");
+      compactDates.textContent = t("hint_see_dates");
       compactEmpty.textContent = t("no_guide_running");
     }
 
@@ -117,6 +119,9 @@
       // After a guide ends: "Done: …" plus what to do next where the guide cannot follow (libseat).
       compactEmpty.textContent = (state && S.finishedMessage(state.last, t)) || t("no_guide_running");
       compactStop.hidden = !guide;
+      const topic = guide || !state ? null : S.hintCalendarTopic(state.last);
+      compactDates.hidden = !topic;
+      compactDates.dataset.topic = topic || "";
       compactCrumbs.hidden = !guide;
       if (guide) {
         const info = S.guideStatus(guide, state.view);
@@ -131,6 +136,13 @@
       place();
     }
     compactStop.addEventListener("click", () => send({ type: "guide:stop" }).catch(() => {}));
+    // "See dates": the full view, with that topic's calendar card
+    compactDates.addEventListener("click", () => {
+      const topic = compactDates.dataset.topic;
+      if (!topic) return;
+      setMode("expand");
+      ui.showCalendarTopic(topic);
+    });
 
     // ---------------------------------------------------------------- mode and position
 

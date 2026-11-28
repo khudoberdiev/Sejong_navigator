@@ -78,6 +78,10 @@ CASES = [
     ("GET", "/calendar?q=grades&today=2026-11-21", None),            # not a calendar question: null
     ("GET", "/calendar?q=tuition&today=21.11.2026", None),           # bad date: 400
     ("GET", "/calendar", None),                                      # missing q: 400
+    ("GET", "/calendar?topic=course+registration&today=2026-11-21", None),  # in-page hint: exact topic
+    ("GET", "/calendar?topic=grades&today=2026-11-21", None),
+    ("GET", "/calendar?topic=no+such+topic&today=2026-11-21", None),        # unknown topic: null
+    ("GET", "/calendar?topic=grades&today=21.11.2026", None),              # bad date: 400
     ("GET", "/suggest?prefix=%FF%FE", None),                 # invalid UTF-8 -> U+FFFD
     ("GET", "/s%65arch?q=grades", None),                     # percent-encoded path
     ("GET", "/nope", None),                                  # 404

@@ -237,6 +237,41 @@ def _row_dict(row: Row, status: str, merged_ids: list[str]) -> dict:
 
 # ---------------------------------------------------------------- public
 
+def topics() -> set[str]:
+    """Every topic the calendar has rows for (the rows' related_hint values)."""
+    return {row.related_hint for row in load_rows() if row.related_hint}
+
+
+def _check_today(today: Optional[str]) -> str:
+    today = today or date.today().isoformat()
+    try:
+        date.fromisoformat(today)
+    except ValueError:
+        raise ValueError("today must be a date like 2026-11-21") from None
+    return today
+
+
+def topic_answer(topic: str, today: Optional[str] = None) -> Optional[dict]:
+    """The calendar card for one topic, looked up exactly (no search): the rows whose related_hint
+    is `topic` (e.g. "course registration"), picked by date like answer(). For in-page hints
+    (data/hints.json calendar_topic: "See dates"). Same shape as answer(); None for an unknown topic.
+
+    Raises:
+        ValueError: if today is not a YYYY-MM-DD date.
+    """
+    rules = load_rules()
+    today = _check_today(today)
+    scored = [(1.0, row) for row in load_rows() if row.related_hint == (topic or "").strip()]
+    if not scored:
+        return None
+    picked = _pick_by_date(merge_same_dates(scored), today, rules["max_rows"])
+    buttons = [{"label": "calendar_show_where", "item": rules["calendar_item"]}]
+    page = rules["hint_items"].get(topic.strip())
+    if page:
+        buttons.append({"label": "calendar_show_page", "item": page})
+    return {"rows": [_row_dict(row, status, ids) for row, status, ids in picked], "note": None, "buttons": buttons, "today": today}
+
+
 def answer(question: str, today: Optional[str] = None, weight: Optional[float] = None) -> Optional[dict]:
     """The calendar answer card for a question, or None (not a calendar question / no row).
 
@@ -257,11 +292,7 @@ def answer(question: str, today: Optional[str] = None, weight: Optional[float] =
         ValueError: if today is not a YYYY-MM-DD date.
     """
     rules = load_rules()
-    today = today or date.today().isoformat()
-    try:
-        date.fromisoformat(today)
-    except ValueError:
-        raise ValueError("today must be a date like 2026-11-21") from None
+    today = _check_today(today)
     w = navigator.SEMANTIC_WEIGHT if weight is None else weight
     q = normalize(question or "")
     if not q:

@@ -35,6 +35,10 @@ data/glossary.json (Sejong terms for the pop-up translation, hand-written) is ch
 with every menu item's name_ko -> name_en (without a note like "(home)"); a Korean name with two
 different English names is left out. The result goes to extension/data/glossary.json.
 
+data/hints.json (in-page hints, hand-written) is checked: every id is a menu item (once), every
+hint a message key, target_selector null or a CSS selector, calendar_topic null or a topic the
+calendar has rows for (core.calendar.topic_answer finds them). Copied to extension/data/hints.json.
+
 data/phrasebook.json (whole messages with a ready English sentence, hand-written) is checked:
 Korean ko (a string or a list), English en, and no message twice after normalize_phrase
 (spaces and punctuation ignored, as in extension/shared.js). Copied to extension/data/phrasebook.json.
@@ -68,6 +72,9 @@ ANSWERS_COPY = ROOT / "extension" / "data" / "answers.json"
 GLOSSARY = ROOT / "data" / "glossary.json"
 GLOSSARY_COPY = ROOT / "extension" / "data" / "glossary.json"
 HANGUL = re.compile(r"[가-힣]")
+HINTS = ROOT / "data" / "hints.json"
+HINTS_COPY = ROOT / "extension" / "data" / "hints.json"
+HINT_FIELDS = {"id", "hint", "target_selector", "calendar_topic"}
 PHRASEBOOK = ROOT / "data" / "phrasebook.json"
 PHRASEBOOK_COPY = ROOT / "extension" / "data" / "phrasebook.json"
 MESSAGES = ROOT / "extension" / "_locales" / "en" / "messages.json"
@@ -268,12 +275,47 @@ def check_answers(answers: dict, items: list[dict], messages: dict) -> list[str]
                 problems.append(f"answers.json: {aid}: unknown item {action.get('item')!r}")
             if action.get("label") not in messages:
                 problems.append(f"answers.json: {aid}: label {action.get('label')!r} is not in messages.json")
-    for item_id, key in answers.get("done_hints", {}).items():
-        if item_id not in ids:
-            problems.append(f"answers.json: done_hints: unknown item {item_id!r}")
-        if key not in messages:
-            problems.append(f"answers.json: done_hints: {key!r} is not in messages.json")
+    if "done_hints" in answers:
+        problems.append("answers.json: done_hints moved to data/hints.json")
     return problems
+
+
+def check_hints(hints: dict, items: list[dict], calendar_rows: list[dict], messages: dict) -> list[str]:
+    """Problems in data/hints.json: unknown or repeated item ids, unknown message keys, a bad
+    target_selector, or a calendar_topic the calendar has no rows for."""
+    ids = {i["id"] for i in items}
+    topics = {r.get("related_hint") for r in calendar_rows if r.get("related_hint")}
+    problems, seen = [], set()
+    entries = hints.get("hints")
+    if not isinstance(entries, list) or not entries:
+        return ["hints.json: no hints"]
+    for i, h in enumerate(entries):
+        if not isinstance(h, dict) or set(h) != HINT_FIELDS:
+            problems.append(f"hints.json: hint {i}: fields must be exactly {sorted(HINT_FIELDS)}")
+            continue
+        hid = h["id"]
+        if hid not in ids:
+            problems.append(f"hints.json: unknown item {hid!r}")
+        if hid in seen:
+            problems.append(f"hints.json: {hid!r} has two hints")
+        seen.add(hid)
+        if h["hint"] not in messages:
+            problems.append(f"hints.json: {hid}: hint {h['hint']!r} is not in messages.json")
+        sel = h["target_selector"]
+        if sel is not None and (not isinstance(sel, str) or not sel.strip() or sel.strip() != sel):
+            problems.append(f"hints.json: {hid}: target_selector must be null or a CSS selector")
+        topic = h["calendar_topic"]
+        if topic is not None and topic not in topics:
+            problems.append(f"hints.json: {hid}: calendar_topic {topic!r} is not a related_hint in calendar.json")
+    return problems
+
+
+def render_hints(hints: dict) -> str:
+    """The exact text of extension/data/hints.json (the hints only, one per line)."""
+    lines = [json.dumps({k: h[k] for k in ("id", "hint", "target_selector", "calendar_topic")}, ensure_ascii=False)
+             for h in hints["hints"]]
+    return ('{\n "_comment": "Copied by scripts/build_menu_map.py from data/hints.json. Do not edit.",\n'
+            ' "hints": [\n  ' + ",\n  ".join(lines) + "\n ]\n}\n")
 
 
 def check_calendar(rules: dict, rows: list[dict], items: list[dict], messages: dict) -> list[str]:
@@ -426,7 +468,7 @@ def print_summary(summary: dict, wrote: bool) -> None:
     print("checks passed: fields, sites, unique ids, parents exist, no cycles, one root, cross-site links")
     if wrote:
         print(f"wrote {OUTPUT.relative_to(ROOT)}, {EXTENSION_COPY.relative_to(ROOT)}, {ANSWERS_COPY.relative_to(ROOT)}"
-              f", {GLOSSARY_COPY.relative_to(ROOT)} and {PHRASEBOOK_COPY.relative_to(ROOT)}")
+              f", {GLOSSARY_COPY.relative_to(ROOT)}, {PHRASEBOOK_COPY.relative_to(ROOT)} and {HINTS_COPY.relative_to(ROOT)}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -447,6 +489,8 @@ def main(argv: list[str] | None = None) -> int:
         json.loads(CALENDAR_RULES.read_text(encoding="utf-8")), json.loads(CALENDAR.read_text(encoding="utf-8")), items, messages)
     glossary = json.loads(GLOSSARY.read_text(encoding="utf-8"))
     problems += check_glossary(glossary)
+    hints = json.loads(HINTS.read_text(encoding="utf-8"))
+    problems += check_hints(hints, items, json.loads(CALENDAR.read_text(encoding="utf-8")), messages)
     phrasebook = json.loads(PHRASEBOOK.read_text(encoding="utf-8"))
     problems += check_phrasebook(phrasebook)
     if problems:
@@ -456,7 +500,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     outputs = {OUTPUT: text, EXTENSION_COPY: text, ANSWERS_COPY: render_answers(answers),
                GLOSSARY_COPY: render_glossary(merge_glossary(glossary, items)),
-               PHRASEBOOK_COPY: render_phrasebook(phrasebook)}
+               PHRASEBOOK_COPY: render_phrasebook(phrasebook), HINTS_COPY: render_hints(hints)}
     if args.check:
         stale = [p for p, want in outputs.items() if not p.exists() or p.read_text(encoding="utf-8") != want]
         print_summary(summary, wrote=False)

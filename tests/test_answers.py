@@ -43,10 +43,12 @@ def test_card_offers_free_seats_and_the_three_bookings():
 
 
 def test_booking_guides_end_with_the_capacity_hint():
-    rules = answers.load_answers()
+    # moved from answers.json done_hints to data/hints.json (Problem K)
+    hints = {h["id"]: h for h in json.loads((ROOT / "data" / "hints.json").read_text(encoding="utf-8"))["hints"]}
     messages = json.loads(MESSAGES.read_text(encoding="utf-8"))
+    assert "done_hints" not in answers.load_answers()
     for item_id in ("library.studyroom_booking", "library.cinemaroom_booking", "library.slounge_booking"):
-        assert messages[rules["done_hints"][item_id]]["message"] == (
+        assert messages[hints[item_id]["hint"]]["message"] == (
             "Pick a room, then a time. Rooms must be booked for at least half their capacity.")
 
 
@@ -64,9 +66,9 @@ def test_build_checks_answers_against_items_and_messages():
     broken = json.loads(json.dumps(rules))
     broken["answers"][0]["actions"][0]["item"] = "library.nope"
     broken["answers"][0]["message"] = "no_such_key"
-    broken["done_hints"]["library.gone"] = "hint_room_booking"
+    broken["done_hints"] = {"library.studyroom_booking": "hint_room_booking"}  # moved to data/hints.json
     problems = build.check_answers(broken, items, messages)
-    assert len(problems) == 3 and any("library.nope" in p for p in problems)
+    assert len(problems) == 3 and any("library.nope" in p for p in problems) and any("hints.json" in p for p in problems)
 
 
 def test_extension_copy_is_in_sync():

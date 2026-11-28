@@ -21,6 +21,10 @@
 //   SJPT (WebSquare): the left menu is a collapsible tree in the main document (its "wframes"
 //   are not iframes). Its nodes are found by treenodevalue codes, the same in KOR and ENG mode.
 //
+// HINT BUTTON (optional extra step): after a guide that ends on a page with a hint whose
+//   target_selector is set (data/hints.json), background.js sends "hint:show"; that button gets
+//   the same frame/arrow, found by the selector alone. Clicking it ends the extra step.
+//
 // KEEP-ENGLISH: after every page load (and whenever the menu changes) replaces Korean menu
 //   labels that are in the menu map with their English display label (label_en: never a note
 //   like "(home)"). The label's whole text is replaced, only where the item's selector matches
@@ -513,9 +517,19 @@
   // reuse: this step opens another Sejong site in a new tab and a tab of it is already open
   // (background.js knows); a click then focuses that tab instead of opening another one.
   // Never scrolls the page: a target out of view gets the arrow (track).
+  // The optional extra step (S.extraStepItem: a hint's button): found by its CSS selector only,
+  // the first visible match. Nothing else on the page is read.
+  function findBySelector(item) {
+    if (!item || item.site !== SITE || !item.selector_desktop) return null;
+    let matches = [];
+    try { matches = [...document.querySelectorAll(item.selector_desktop)]; } catch (e) { return null; } // invalid selector
+    const el = matches.find((m) => !m.closest(FRAME_TAG) && isVisible(m));
+    return el ? { el, visible: true } : null;
+  }
+
   function showPointer(path, index, startedAt, reuse) {
     const item = path[index];
-    const hit = item && findElement(item);
+    const hit = item && (item.extra ? findBySelector(item) : findElement(item));
     const el = hit && hit.visible ? hit.el : null;
     if (current && current.el === el && current.index === index && current.startedAt === startedAt) {
       current.reuse = !!reuse;
@@ -528,7 +542,7 @@
     frame.dataset.step = `${index}/${path.length - 1}`;
     const arrow = makeArrow();
     document.documentElement.append(frame, arrow);
-    current = { el, frame, arrow, index, startedAt, reuse: !!reuse, tick: 0, shown: true, scrollers: [], key: "", target: null, raf: 0 };
+    current = { el, frame, arrow, index, startedAt, reuse: !!reuse, extra: !!item.extra, tick: 0, shown: true, scrollers: [], key: "", target: null, raf: 0 };
     track();
   }
 
@@ -874,7 +888,9 @@
     if (event.target instanceof Element && event.target.closest(`${WIDGET_TAG}, ${ARROW_TAG}`)) return; // our own UI
     if (recording) recordClick(event.target);
     // The user clicked the highlighted step: save the next step (before the page navigates away).
-    if (current && event.target instanceof Node && current.el.contains(event.target)) {
+    if (current && current.extra && event.target instanceof Node && current.el.contains(event.target)) {
+      C.send({ type: "hint:clicked" }); // the hint's button: the extra step is done (the click goes on to the site)
+    } else if (current && event.target instanceof Node && current.el.contains(event.target)) {
       if (current.reuse) {
         // Do not open yet another tab of that site: background.js focuses the open one.
         event.preventDefault();
@@ -904,6 +920,12 @@
         showPointer(msg.path, msg.index, msg.startedAt, msg.reuse);
         sendResponse({ ok: true });
         break;
+      case "hint:show": { // the optional extra step after a guide: a hint's button (data/hints.json)
+        const item = S.extraStepItem(msg.extra);
+        if (item) showPointer([item], 0, msg.extra.startedAt, false);
+        sendResponse({ shown: !!(current && current.extra) });
+        break;
+      }
       case "widget:ping": // is the content script here? (toolbar icon, before injecting it)
         if (window !== window.top) return false;
         sendResponse({ ok: true });

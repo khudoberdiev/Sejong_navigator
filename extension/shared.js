@@ -776,9 +776,26 @@
     }
     return null;
   }
-  // The message key shown when a guide to targetId finishes, or null.
-  function doneHint(rules, targetId) {
-    return (rules && rules.done_hints && rules.done_hints[targetId]) || null;
+  // ------------------------------------------------------------------ in-page hints (data/hints.json)
+
+  // The hint for the page a guide just reached: {id, hint (message key), target_selector,
+  // calendar_topic}, or null. Static per item id: nothing on the page is read to decide.
+  function hintFor(hints, targetId) {
+    for (const h of (hints && hints.hints) || []) {
+      if (h && h.id === targetId && h.hint) {
+        return { id: h.id, hint: h.hint, target_selector: h.target_selector || null, calendar_topic: h.calendar_topic || null };
+      }
+    }
+    return null;
+  }
+
+  // The optional extra step after a guide with a hint's target_selector: a one-step "route" that
+  // content.js highlights with the normal frame/arrow. Found by its selector only (no names, no
+  // text), on the site the guide ended on.
+  function extraStepItem(extra) {
+    if (!extra || !extra.selector || !extra.site) return null;
+    return { id: `hint:${extra.targetId}`, site: extra.site, name_ko: "", name_en: "", name_en_site: null,
+      selector_desktop: extra.selector, selector_mobile: null, url: null, extra: true };
   }
 
   // ------------------------------------------------------------------ calendar card (GET /calendar)
@@ -964,11 +981,17 @@
 
   // How the last guide ended (guideLast from background.js), or "" if it did not finish.
   //   already: it was started on the target page itself; hint: a message key for what to do
-  //   next where the guide cannot follow (data/answers.json done_hints, e.g. on libseat).
+  //   next on that page (data/hints.json); extra: its button is highlighted as an extra step.
   function finishedMessage(last, t) {
     if (!last || last.outcome !== "finished") return "";
     const done = last.already ? t("already_here", [last.name]) : t("guide_done", [last.name]);
-    return last.hint ? done + " " + t(last.hint) : done;
+    if (!last.hint) return done;
+    return done + " " + t(last.hint) + (last.extra ? " " + t("hint_button_shown") : "");
+  }
+
+  // The "See dates" button under a finished guide's hint: the calendar topic, or null.
+  function hintCalendarTopic(last) {
+    return last && last.outcome === "finished" && last.hint && last.calendarTopic ? last.calendarTopic : null;
   }
 
   // The status line when the shown path is NOT the running guide.
@@ -1294,7 +1317,7 @@
     pageKey, samePage, isRealLink, stepsOnPage, skipDoneSteps, skipContextSteps, mergeContext,
     ARROW_SIZE, ARROW_MARGIN, ARROW_LABEL, MIN_SHOWN, offscreenArrow, arrowBox, visibleArea, nodeIsWholeLabel,
     widgetWanted, toolbarAction,
-    answerTokens, triggerMatches, answerFor, doneHint, finishedMessage,
+    answerTokens, triggerMatches, answerFor, hintFor, extraStepItem, hintCalendarTopic, finishedMessage,
     localISODate, dateParts, calendarDates, calendarRow,
     FRAME_PAD, FRAME_BORDER, frameGeometry, contentScriptMissing, judgeVisibility, planGuide,
     newGuide, isGuide, pickStep, advanceGuide, korOnlyStep, guideStatus,

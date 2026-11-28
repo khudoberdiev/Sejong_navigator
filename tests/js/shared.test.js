@@ -808,7 +808,6 @@ test("pickEnglish: a shared Korean label only where that item's selector matches
 // 4. Answer card and the booking hint
 const RULES = {
   answers: [{ id: "seat_booking", message: "answer_seat_booking", triggers: ["seat reservation", "book seat", "좌석 예약", "joy band"], actions: [] }],
-  done_hints: { "library.studyroom_booking": "hint_room_booking" },
 };
 test("answerFor: seat questions get the kiosk answer card (fix 4)", () => {
   for (const q of ["seat reservation", "Book a seat", "좌석 예약", "열람실좌석예약", "joy band qilish", "how do I book a seat?"]) {
@@ -819,9 +818,9 @@ test("answerFor: seat questions get the kiosk answer card (fix 4)", () => {
 });
 
 test("finishedMessage: room booking hint after the guide opens libseat", () => {
-  const hint = S.doneHint(RULES, "library.studyroom_booking");
+  const hint = S.hintFor(HINTS, "library.studyroom_booking").hint;
   eq(hint, "hint_room_booking");
-  eq(S.doneHint(RULES, "library.fs_seat"), null);
+  eq(S.hintFor(HINTS, "library.fs_seat"), null);
   eq(S.finishedMessage({ outcome: "finished", name: "스터디룸 예약", hint }, T),
     "Done: you reached “스터디룸 예약”. Pick a room, then a time. Rooms must be booked for at least half their capacity.");
   eq(S.finishedMessage({ outcome: "finished", name: "좌석 현황", already: true }, T), "You are already on “좌석 현황”.");
@@ -1262,6 +1261,50 @@ test("phrasebook: every entry matches itself; English is English", () => {
     ok(!S.hasHangul(p.en), p.en);
   }
   ok(PHRASEBOOK.phrases.length >= 40);
+});
+
+// ------------------------------------------------------------------ in-page hints (Problem K)
+
+test("hintFor: static lookup by menu item id", () => {
+  eq(S.hintFor(HINTS, "sjpt.registration_history_tuition_bill_print"),
+     { id: "sjpt.registration_history_tuition_bill_print", hint: "hint_press_next", target_selector: null, calendar_topic: null });
+  for (const id of ["sjpt.course_registration", "sjpt.course_withdrawal_application", "sjpt.seasonal_semester_course_request", "sjpt.seasonal_semester_course_drop"]) {
+    eq(S.hintFor(HINTS, id).hint, "hint_registration_period");
+  }
+  eq(S.hintFor(HINTS, "sjpt.course_registration").calendar_topic, "course registration");
+  eq(S.hintFor(HINTS, "sjpt.current_semester_grades"), { id: "sjpt.current_semester_grades", hint: "hint_grades_period", target_selector: null, calendar_topic: "grades" });
+  eq(S.hintFor(HINTS, "sjpt.no_such_item"), null);
+  eq(S.hintFor(null, "sjpt.course_registration"), null);
+  eq(S.hintFor({ hints: [{ id: "x", hint: "" }] }, "x"), null); // no message key: no hint
+});
+
+test("hint texts", () => {
+  eq(T("hint_press_next"), "Press 다음 (Next) first to see your bill.");
+  eq(T("hint_registration_period"), "This page only works during its registration period.");
+  eq(T("hint_grades_period"), "Grades appear only during the grade-check period (after course evaluation).");
+  eq(T("hint_see_dates"), "See dates");
+});
+
+test("Done state: the hint, the extra step's note, and See dates", () => {
+  const last = { outcome: "finished", targetId: "sjpt.course_registration", name: "수강신청", hint: "hint_registration_period", calendarTopic: "course registration" };
+  eq(S.finishedMessage(last, T), "Done: you reached “수강신청”. This page only works during its registration period.");
+  eq(S.hintCalendarTopic(last), "course registration");
+  eq(S.hintCalendarTopic(Object.assign({}, last, { calendarTopic: null })), null);
+  eq(S.hintCalendarTopic(Object.assign({}, last, { outcome: "stopped" })), null);   // a stopped guide shows no hint
+  eq(S.hintCalendarTopic({ outcome: "finished", calendarTopic: "grades" }), null);  // no hint, no button
+  const bill = { outcome: "finished", name: "등록이력조회/고지서출력", hint: "hint_press_next", extra: true };
+  eq(S.finishedMessage(bill, T), "Done: you reached “등록이력조회/고지서출력”. Press 다음 (Next) first to see your bill. " + T("hint_button_shown"));
+  eq(S.finishedMessage(Object.assign({}, bill, { extra: false }), T), "Done: you reached “등록이력조회/고지서출력”. Press 다음 (Next) first to see your bill.");
+});
+
+test("extraStepItem: the hint's button as a one-step route, found by its selector only", () => {
+  const extra = { tabId: 7, selector: "#mf_btnNext", site: "sjpt", targetId: "sjpt.registration_history_tuition_bill_print", startedAt: 5 };
+  const item = S.extraStepItem(extra);
+  eq([item.site, item.selector_desktop, item.selector_mobile, item.extra], ["sjpt", "#mf_btnNext", null, true]);
+  eq([item.name_ko, item.name_en, item.name_en_site], ["", "", null]); // no label: nothing is matched by page text
+  eq(S.selectorsFor(item), ["#mf_btnNext"]);
+  eq(S.extraStepItem(Object.assign({}, extra, { selector: null })), null);
+  eq(S.extraStepItem(null), null);
 });
 
 test("overlay texts come from messages.json", () => {

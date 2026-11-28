@@ -1,5 +1,5 @@
 {
- "_comment": "AI-generated — to be rewritten by me. Short answer cards shown ABOVE the search results when a question needs an explanation, not just a menu item. Hand-written (not recorded). scripts/build_menu_map.py checks it (item ids exist, message keys exist in extension/_locales/en/messages.json) and copies it to extension/data/answers.json. Matching: core/answers.py and extension/shared.js (answerFor), kept identical by tests/test_answers.py. A trigger matches when all its words are in the question (a, an, the, my, i, to are ignored; apostrophes removed), or, for a Korean trigger, when it is in the question with spaces removed. done_hints: a message shown when a guide to that item finishes.",
+ "_comment": "AI-generated — to be rewritten by me. Short answer cards shown ABOVE the search results when a question needs an explanation, not just a menu item. Hand-written (not recorded). scripts/build_menu_map.py checks it (item ids exist, message keys exist in extension/_locales/en/messages.json) and copies it to extension/data/answers.json. Matching: core/answers.py and extension/shared.js (answerFor), kept identical by tests/test_answers.py. A trigger matches when all its words are in the question (a, an, the, my, i, to are ignored; apostrophes removed), or, for a Korean trigger, when it is in the question with spaces removed. The hint shown when a guide to an item finishes is in data/hints.json.",
  "version": 1,
  "answers": [
   {
@@ -42,10 +42,5 @@
     }
    ]
   }
- ],
- "done_hints": {
-  "library.studyroom_booking": "hint_room_booking",
-  "library.cinemaroom_booking": "hint_room_booking",
-  "library.slounge_booking": "hint_room_booking"
- }
+ ]
 }

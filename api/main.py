@@ -73,7 +73,10 @@ def route(from_id: str | None = Query(None, alias="from"), to_id: str | None = Q
 
 
 @app.get("/calendar")
-def calendar(q: str | None = None, today: str | None = None):
+def calendar(q: str | None = None, today: str | None = None, topic: str | None = None):
+    # topic (an in-page hint's "See dates"): an exact lookup; else q, a free-text question
+    if topic is not None:
+        return _call(lambda: core.calendar_topic(topic, today))
     return _call(lambda: core.calendar_answer(_required("q", q), today))
 
 
