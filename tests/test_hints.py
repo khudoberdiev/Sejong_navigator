@@ -166,3 +166,34 @@ def test_answers_json_no_longer_has_done_hints():
     broken = copy.deepcopy(answers)
     broken["done_hints"] = {}
     assert any("moved to data/hints.json" in p for p in build.check_answers(broken, _items(), MESSAGES))
+
+
+# --------------------------------------------------------------------- 등록이력조회/고지서출력: the BOTTOM 다음 button
+
+BOTTOM_NEXT = 'a[id*="STUDSucRgstMasterSelfQ"][id$="_btn_next2"]'  # from the live page (match_count 1)
+TOP_NEXT_ID_ENDS = "_btn_next"                                    # the top 다음: must never match
+
+
+def _matches(selector, tag, element_id):
+    """Enough of CSS for `tag[id*=".."][id$=".."][id^=".."][id=".."]` selectors."""
+    m = re.fullmatch(r'([a-z]+)((?:\[id[*$^]?="[^"]*"\])+)', selector)
+    assert m, f"unexpected selector shape: {selector}"
+    if m.group(1) != tag:
+        return False
+    tests = {"*": lambda v: v in element_id, "$": element_id.endswith, "^": element_id.startswith, "": lambda v: v == element_id}
+    return all(tests[op](value) for op, value in re.findall(r'\[id([*$^]?)="([^"]*)"\]', m.group(2)))
+
+
+def test_bill_page_highlights_only_the_bottom_next_button():
+    selector = BY_ID["sjpt.registration_history_tuition_bill_print"]["target_selector"]
+    assert selector == BOTTOM_NEXT
+    prefix = "mf_wfrMain_SELF_STUDSELF_SUB_40SCH_SUB_STUDSucRgstMasterSelfQ"  # WebSquare-style id (any prefix)
+    assert _matches(selector, "a", prefix + "_btn_next2")
+    assert not _matches(selector, "a", prefix + TOP_NEXT_ID_ENDS)                 # the top 다음 button
+    assert not _matches(selector, "a", "mf_wfrMain_OtherPage_btn_next2")          # another page's button
+    assert not _matches(selector, "input", prefix + "_btn_next2")
+    # $= anchors the end: no id ending in "_btn_next" can end in "_btn_next2"
+    assert not selector.endswith('_btn_next"]') and '$="_btn_next2"' in selector
+    # the copy the extension reads has it too (JSON-escaped quotes)
+    copy = {h["id"]: h for h in json.loads(build.HINTS_COPY.read_text(encoding="utf-8"))["hints"]}
+    assert copy["sjpt.registration_history_tuition_bill_print"]["target_selector"] == BOTTOM_NEXT

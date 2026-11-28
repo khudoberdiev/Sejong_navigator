@@ -1267,7 +1267,8 @@ test("phrasebook: every entry matches itself; English is English", () => {
 
 test("hintFor: static lookup by menu item id", () => {
   eq(S.hintFor(HINTS, "sjpt.registration_history_tuition_bill_print"),
-     { id: "sjpt.registration_history_tuition_bill_print", hint: "hint_press_next", target_selector: null, calendar_topic: null });
+     { id: "sjpt.registration_history_tuition_bill_print", hint: "hint_press_next",
+       target_selector: 'a[id*="STUDSucRgstMasterSelfQ"][id$="_btn_next2"]', calendar_topic: null });
   for (const id of ["sjpt.course_registration", "sjpt.course_withdrawal_application", "sjpt.seasonal_semester_course_request", "sjpt.seasonal_semester_course_drop"]) {
     eq(S.hintFor(HINTS, id).hint, "hint_registration_period");
   }

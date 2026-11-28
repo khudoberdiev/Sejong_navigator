@@ -1,7 +1,7 @@
 {
  "_comment": "Copied by scripts/build_menu_map.py from data/hints.json. Do not edit.",
  "hints": [
-  {"id": "sjpt.registration_history_tuition_bill_print", "hint": "hint_press_next", "target_selector": null, "calendar_topic": null},
+  {"id": "sjpt.registration_history_tuition_bill_print", "hint": "hint_press_next", "target_selector": "a[id*=\"STUDSucRgstMasterSelfQ\"][id$=\"_btn_next2\"]", "calendar_topic": null},
   {"id": "sjpt.course_registration", "hint": "hint_registration_period", "target_selector": null, "calendar_topic": "course registration"},
   {"id": "sjpt.course_withdrawal_application", "hint": "hint_registration_period", "target_selector": null, "calendar_topic": "course withdrawal"},
   {"id": "sjpt.seasonal_semester_course_request", "hint": "hint_registration_period", "target_selector": null, "calendar_topic": "course opening request"},
