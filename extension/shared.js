@@ -11,6 +11,9 @@
 // Item ids are a hash of (site + the label path inside the page's menu), e.g. "sjpt.m1x9k2a".
 // The same menu entry recorded again on another page gets the same id, so recordings merge.
 //
+// Pop-up translation (popupTrigger, popupMessageText, the glossary, placeTranslation): see the
+// "pop-up translation" section.
+//
 // Finding items on a page (decodeEntities, labelKey, siteNames, selectorsFor, englishName) and
 // guide state (newGuide, pickStep, advanceGuide, korOnlyStep, guideStatus): see below.
 (function (root) {
@@ -1060,6 +1063,194 @@
     return { x: best.x, y: best.y, avoided: true };
   }
 
+  // ------------------------------------------------------------------ pop-up translation
+  // content.js finds the site's own pop-ups and shows an English overlay next to them;
+  // page_hook.js adds English to alert()/confirm() texts. Everything here is pure, and the
+  // pop-up text never leaves this computer: the only translator is the one the caller passes
+  // (Chrome's on-device Translator API), plus data/glossary.json (extension/data/glossary.json).
+
+  // What counts as a pop-up. Semantic dialogs, plus the sites' own modal boxes: WebSquare popups
+  // on SJPT (w2popup_window), Bootstrap-style modals and "layer pop-ups" on the portal/library.
+  // No [class*=layer]/[id*=popup] guesses: those matched dropdowns and page sections.
+  const POPUP_SEMANTIC = "dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]";
+  const POPUP_SITE = ".w2popup_window, .modal, .layer_popup, .layerPopup, .layer-popup, .pop_layer, " +
+    ".popup_layer, .popupLayer, .layer_pop, .modal_popup, .modal-popup";
+  const POPUP_SELECTOR = POPUP_SEMANTIC + ", " + POPUP_SITE;
+  const POPUP_MIN_AREA = 4000;       // px²: smaller boxes are tooltips and badges
+  const POPUP_MAX_TEXT = 1500;       // characters: longer = a page or a form in a box, not a message
+
+  // info (content.js reads it from the DOM): {semantic, site, ours, visible, area, position,
+  // inNavigation, inTable, hasForm, text}. → true only for a real, open pop-up with Korean text.
+  function popupTrigger(info) {
+    if (!info || info.ours || !info.visible) return false;
+    if (!(info.area >= POPUP_MIN_AREA)) return false;
+    if (info.inNavigation || info.inTable || info.hasForm) return false; // menus, data tables, forms
+    const text = info.text || "";
+    if (!hasHangul(text) || text.length > POPUP_MAX_TEXT) return false;
+    if (info.semantic) return true;
+    return !!info.site && (info.position === "fixed" || info.position === "absolute");
+  }
+
+  // The pop-up's message text: what a reader sees, without buttons, inputs, hidden elements,
+  // scripts or the button bar. `a` = adapter over the DOM (content.js) or a test tree:
+  // {kids(n), isText(n), text(n), tag(n), attr(n, name), hidden(n)}.
+  const SKIP_TAGS = new Set(["button", "input", "select", "textarea", "option", "script", "style", "noscript",
+    "template", "svg", "img", "iframe", "canvas", "video", "audio", "object"]);
+  const SKIP_ROLES = new Set(["button", "checkbox", "radio", "switch", "tab", "menuitem", "slider"]);
+  // class/id words for buttons and button bars: btn, btnClose, btn_area, w2popup_close, modal-footer
+  const SKIP_CLASS = /(^|[\s_-])(btn|button|close|footer)|w2trigger/i;
+  const BLOCK_TAGS = new Set(["div", "p", "br", "li", "ul", "ol", "tr", "table", "h1", "h2", "h3", "h4", "h5",
+    "h6", "section", "article", "header", "footer", "dl", "dt", "dd", "pre", "blockquote", "form", "fieldset"]);
+  function popupMessageText(rootNode, a) {
+    let out = "";
+    const walk = (n, top) => {
+      if (a.isText(n)) { out += a.text(n); return; }
+      const tag = String(a.tag(n) || "").toLowerCase();
+      if (!top) {
+        if (SKIP_TAGS.has(tag) || a.hidden(n)) return;
+        if (a.attr(n, "hidden") !== null && a.attr(n, "hidden") !== undefined) return;
+        if (a.attr(n, "aria-hidden") === "true") return;
+        if (SKIP_ROLES.has(String(a.attr(n, "role") || "").toLowerCase())) return;
+        if (SKIP_CLASS.test(String(a.attr(n, "class") || "")) || SKIP_CLASS.test(String(a.attr(n, "id") || ""))) return;
+      }
+      const block = BLOCK_TAGS.has(tag);
+      if (block) out += "\n";
+      for (const k of a.kids(n)) walk(k, false);
+      if (block) out += "\n";
+    };
+    walk(rootNode, true);
+    return out.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+  }
+
+  // ---- glossary: Sejong terms are protected from the machine translator (성적 is "grades",
+  // never "sexual"). terms: [{ko, en}] from glossary.json. A space in ko matches any spacing.
+  function compileGlossary(terms) {
+    const list = (terms || []).filter((t) => t && hasHangul(t.ko) && t.en)
+      .map((t) => ({ ko: cleanLabel(t.ko), en: cleanLabel(t.en), size: t.ko.replace(/\s+/g, "").length }))
+      .sort((x, y) => y.size - x.size); // longest first: 수강신청 before 신청
+    const seen = new Set();
+    const unique = list.filter((t) => !seen.has(t.ko) && seen.add(t.ko));
+    const escape = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+    const source = unique.map((t) => t.ko.split(" ").map(escape).join("\\s*")).join("|");
+    const byKey = new Map(unique.map((t) => [t.ko.replace(/\s+/g, ""), t]));
+    return { terms: unique, regex: source ? new RegExp(source, "g") : null, byKey };
+  }
+
+  // → [{start, end, ko, en}], left to right, never overlapping.
+  function glossaryMatches(text, glossary) {
+    const g = glossary && glossary.regex ? glossary : compileGlossary(glossary && glossary.terms);
+    const out = [];
+    if (!g.regex) return out;
+    g.regex.lastIndex = 0;
+    for (let m = g.regex.exec(text); m; m = g.regex.exec(text)) {
+      const term = g.byKey.get(m[0].replace(/\s+/g, ""));
+      if (term) out.push({ start: m.index, end: m.index + m[0].length, ko: term.ko, en: term.en });
+      if (m[0].length === 0) g.regex.lastIndex++;
+    }
+    return out;
+  }
+
+  // The glossary-only gloss (no translator): the terms found, first appearance first, once each.
+  function glossaryGloss(text, glossary) {
+    const seen = new Set();
+    return glossaryMatches(text, glossary).filter((m) => !seen.has(m.ko) && seen.add(m.ko)).map((m) => ({ ko: m.ko, en: m.en }));
+  }
+
+  const TOKEN = /[\[［【]\s*(\d+)\s*[\]］】]/g;
+  // → {source: text with [0], [1]… for the terms, mixed: text with the English terms inserted,
+  // terms: [en], found: [{ko, en}]}. If the text already has "[3]"-like parts, source = mixed.
+  function prepareTranslation(text, glossary) {
+    const matches = glossaryMatches(text, glossary);
+    let source = "", mixed = "", at = 0;
+    matches.forEach((m, i) => {
+      source += text.slice(at, m.start) + `[${i}]`;
+      const word = (c) => !!c && /[가-힣A-Za-z0-9]/.test(c);
+      mixed += text.slice(at, m.start) + (word(text[m.start - 1]) ? " " : "") + m.en + (word(text[m.end]) ? " " : "");
+      at = m.end;
+    });
+    source += text.slice(at);
+    mixed = (mixed + text.slice(at)).replace(/[ \t]{2,}/g, " ").replace(/ +\n|\n +/g, "\n").trim();
+    TOKEN.lastIndex = 0;
+    if (TOKEN.test(text)) source = mixed;
+    TOKEN.lastIndex = 0;
+    return { source, mixed, terms: matches.map((m) => m.en), found: glossaryGloss(text, glossary) };
+  }
+
+  // The translator's output with the English terms put back. complete = every term came back.
+  function finishTranslation(output, plan) {
+    const back = new Set();
+    let unknown = false;
+    const text = String(output == null ? "" : output).replace(TOKEN, (all, n) => {
+      const i = Number(n);
+      if (i >= plan.terms.length) { unknown = true; return all; }
+      back.add(i);
+      return plan.terms[i];
+    });
+    TOKEN.lastIndex = 0;
+    return { text: tidyEnglish(text), complete: !unknown && back.size === plan.terms.length };
+  }
+
+  function tidyEnglish(text) {
+    const t = String(text).replace(/[ \t]{2,}/g, " ").replace(/ +([,.!?;:])/g, "$1").trim();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
+  // Translate with the glossary protected. translate(text) → string or a Promise of one; it is
+  // the ONLY place the text goes. Glossary terms never reach it in Korean: first try with [n]
+  // placeholders; if the translator dropped one, translate the text with the English terms
+  // already inserted. Returns a string, or a Promise when translate returns one.
+  function translateWithGlossary(text, glossary, translate) {
+    const then = (v, f) => (v && typeof v.then === "function" ? v.then(f) : f(v));
+    const plan = prepareTranslation(text, glossary);
+    if (!plan.terms.length) return then(translate(text), (out) => tidyEnglish(out));
+    if (plan.source === plan.mixed) return then(translate(plan.mixed), (out) => tidyEnglish(out));
+    return then(translate(plan.source), (out) => {
+      const done = finishTranslation(out, plan);
+      return done.complete ? done.text : then(translate(plan.mixed), (again) => tidyEnglish(again));
+    });
+  }
+
+  // Where the overlay goes: below the pop-up, else above, right, left (all fully on screen and
+  // not over the pop-up). If none fits, the spot on screen that covers none of `avoid` (the
+  // pop-up's buttons) and the least of the pop-up. popup/avoid: rects; size {width, height}.
+  function placeTranslation(popup, size, viewport, avoid, margin) {
+    const m = margin === undefined ? 8 : margin;
+    const clampX = (x) => Math.max(m, Math.min(x, viewport.width - size.width - m));
+    const clampY = (y) => Math.max(m, Math.min(y, viewport.height - size.height - m));
+    const box = (p) => ({ left: p.x, top: p.y, right: p.x + size.width, bottom: p.y + size.height });
+    const fits = (p) => p.x >= m - 0.5 && p.y >= m - 0.5 &&
+      p.x + size.width <= viewport.width - m + 0.5 && p.y + size.height <= viewport.height - m + 0.5;
+    const sides = [
+      { side: "below", x: clampX(popup.left), y: popup.bottom + m },
+      { side: "above", x: clampX(popup.left), y: popup.top - m - size.height },
+      { side: "right", x: popup.right + m, y: clampY(popup.top) },
+      { side: "left", x: popup.left - m - size.width, y: clampY(popup.top) },
+    ];
+    for (const p of sides) if (fits(p) && !overlapArea(box(p), popup)) return p;
+    const blocked = (p) => (avoid || []).some((r) => overlapArea(box(p), { left: r.left - 4, top: r.top - 4, right: r.right + 4, bottom: r.bottom + 4 }));
+    const spots = [];
+    for (const y of [m, clampY(popup.top), viewport.height - size.height - m]) {
+      for (const x of [clampX(popup.left), m, viewport.width - size.width - m]) spots.push({ side: "inside", x: clampX(x), y: clampY(y) });
+    }
+    let best = null;
+    for (const p of spots) {
+      if (blocked(p)) continue;
+      const area = overlapArea(box(p), popup);
+      if (!best || area < best.area) best = { side: area ? "over" : "inside", x: p.x, y: p.y, area };
+    }
+    return best ? { side: best.side, x: best.x, y: best.y } : { side: "corner", x: m, y: m };
+  }
+
+  // alert()/confirm(): the page cannot draw while Chrome's dialog is open, so the English goes
+  // INTO the dialog text, under the site's message. english = translation, or null with gloss.
+  function dialogText(message, english, gloss, t) {
+    if (english) return `${message}\n\n${t("dialog_english_heading")}\n${english}`;
+    if (gloss && gloss.length) {
+      return `${message}\n\n${t("dialog_key_terms")}\n${gloss.map((g) => `${g.ko} = ${g.en}`).join("\n")}`;
+    }
+    return null;
+  }
+
   root.SejongShared = Object.freeze({
     SITES, siteForHost, rootId, isRootId, cleanLabel, hasHangul, isSafeLabel, sanitizeUrl,
     stableId, newStore, applyClick, applyScan, undo, deleteItem, displayName, listForReview,
@@ -1076,5 +1267,8 @@
     formatMessage, makeTranslator, nameOf, bothNames, crumbsModel, guideMessage, idleMessage,
     siteName, siteHome, siteOfUrl, trimRouteForSite, entryOnSite, newTabSite, pickTabForSite,
     WIDGET_MODES, DEFAULT_WIDGET_MODE, WIDGET_MARGIN, widgetMode, clampWidget, placeWidget,
+    POPUP_SELECTOR, POPUP_SEMANTIC, POPUP_SITE, POPUP_MAX_TEXT, popupTrigger, popupMessageText,
+    compileGlossary, glossaryMatches, glossaryGloss, prepareTranslation, finishTranslation, translateWithGlossary,
+    placeTranslation, dialogText,
   });
 })(globalThis);

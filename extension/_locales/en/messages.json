@@ -319,56 +319,38 @@
   "no_path_to_follow": {
     "message": "This item has no click path to follow."
   },
-  "libretranslate_error": {
-    "message": "LibreTranslate: HTTP $status$",
-    "placeholders": {
-      "status": {
-        "content": "$1"
-      }
-    }
-  },
   "bad_url": {
     "message": "Only http and https links can be opened."
   },
-  "popup_title_popup": {
-    "message": "English · pop-up",
-    "description": "Overlay title for a translated pop-up window."
+  "popup_overlay_label": {
+    "message": "English translation of this pop-up",
+    "description": "Screen-reader name of the translation overlay."
   },
-  "popup_title_dialog": {
-    "message": "English · last $kind$()",
-    "description": "kind is alert, confirm or prompt (code: do not translate).",
-    "placeholders": {
-      "kind": {
-        "content": "$1"
-      }
-    }
+  "popup_translated_by": {
+    "message": "Translated by Sejong Navigator",
+    "description": "Small line at the bottom of the translation overlay."
   },
-  "popup_title_engine": {
-    "message": "$title$ · $engine$",
-    "placeholders": {
-      "title": {
-        "content": "$1"
-      },
-      "engine": {
-        "content": "$2"
-      }
-    }
+  "popup_key_terms": {
+    "message": "Key words (Sejong glossary):",
+    "description": "Overlay, no translator: above the list of glossary terms found in the pop-up."
   },
-  "popup_original": {
-    "message": "Original (한국어)",
-    "description": "Shows the Korean original."
+  "popup_gloss_only": {
+    "message": "Only key words. For a full translation, use Chrome 138 or later (built-in translator, works on this computer).",
+    "description": "Overlay, no translator: note under the glossary terms."
+  },
+  "dialog_english_heading": {
+    "message": "— English (Translated by Sejong Navigator) —",
+    "description": "Added inside the site's alert()/confirm() text, above the English translation."
+  },
+  "dialog_key_terms": {
+    "message": "— Key words (Sejong Navigator) —",
+    "description": "Added inside the site's alert()/confirm() text, above the glossary terms (no translation yet)."
   },
   "translating": {
     "message": "Translating…"
   },
-  "engine_chrome": {
-    "message": "Chrome on-device translator"
-  },
-  "engine_libre": {
-    "message": "LibreTranslate (self-hosted)"
-  },
   "translator_needs_download": {
-    "message": "Chrome can translate Korean on this computer, but needs a one-time download (~ tens of MB). Nothing is sent to a server."
+    "message": "Chrome can translate Korean on this computer, but needs a one-time download (~ tens of MB). The pop-up text is never sent to a server."
   },
   "download_translator": {
     "message": "Download translator"
@@ -388,9 +370,6 @@
         "content": "$1"
       }
     }
-  },
-  "no_translator": {
-    "message": "No translator available. Use Chrome 138+ (built-in on-device translator) or start a self-hosted LibreTranslate and set TRANSLATE_URL in config.js."
   },
   "rec_intro": {
     "message": "Records ONLY menu labels, links/selectors and nesting on the Portal, SJPT, e-Campus and Library sites. Never page content, grades, names or student IDs."

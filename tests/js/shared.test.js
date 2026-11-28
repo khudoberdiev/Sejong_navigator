@@ -1088,5 +1088,154 @@ test("calendar card texts", () => {
   ok(T("calendar_tuition_note").indexOf("등록이력조회/고지서출력 (press 다음 first)") > 0);
 });
 
+// ------------------------------------------------------------------ pop-up translation (Problem G)
+
+const POPUP = { semantic: false, site: true, ours: false, visible: true, area: 120000, position: "fixed",
+  inNavigation: false, inTable: false, hasForm: false, text: "조회 기간이 아닙니다." };
+const popup = (over) => Object.assign({}, POPUP, over);
+
+test("popupTrigger: the sites' own open pop-ups with Korean text", () => {
+  ok(S.popupTrigger(popup({})), "SJPT WebSquare popup (fixed)");
+  ok(S.popupTrigger(popup({ position: "absolute" })), "layer pop-up (absolute)");
+  ok(S.popupTrigger(popup({ semantic: true, site: false, position: "static" })), "dialog[open] / role=dialog");
+});
+
+test("popupTrigger: never for page text, menus, tables, forms, closed or tiny boxes", () => {
+  ok(!S.popupTrigger(popup({ site: false })), "normal page text: no dialog role, no pop-up class");
+  ok(!S.popupTrigger(popup({ position: "static" })), "a .modal class in the page flow is not a pop-up");
+  ok(!S.popupTrigger(popup({ inNavigation: true, semantic: true })), "menus");
+  ok(!S.popupTrigger(popup({ inTable: true })), "tables");
+  ok(!S.popupTrigger(popup({ hasForm: true })), "a form / grid in a box");
+  ok(!S.popupTrigger(popup({ visible: false })), "closed (hidden) pop-up");
+  ok(!S.popupTrigger(popup({ area: 1200 })), "tooltip-sized");
+  ok(!S.popupTrigger(popup({ ours: true })), "our own overlay or widget");
+  ok(!S.popupTrigger(popup({ text: "Session TimeOut" })), "no Hangul");
+  ok(!S.popupTrigger(popup({ text: "가".repeat(S.POPUP_MAX_TEXT + 1) })), "a whole page in a box");
+  ok(!S.popupTrigger(null));
+});
+
+test("popup selector: no more guessing from class/id fragments", () => {
+  ok(S.POPUP_SELECTOR.indexOf("w2popup_window") >= 0 && S.POPUP_SELECTOR.indexOf("[role=dialog]") >= 0);
+  ok(!/\[(id|class)\*=/.test(S.POPUP_SELECTOR), S.POPUP_SELECTOR);
+});
+
+// A tiny element tree for popupMessageText: [tag, attrs, ...children] or a string (a text node).
+const TREE = {
+  kids: (n) => (typeof n === "string" ? [] : n.slice(2)),
+  isText: (n) => typeof n === "string",
+  text: (n) => n,
+  tag: (n) => n[0],
+  attr: (n, name) => (n[1][name] === undefined ? null : n[1][name]),
+  hidden: (n) => n[1].style === "display:none",
+};
+
+test("popupMessageText: only the message, not buttons or hidden elements", () => {
+  const box = ["div", { class: "w2popup_window" },
+    ["div", { class: "w2popup_header" }, ["span", {}, "알림"], ["a", { class: "w2popup_close", role: "button" }, "닫기"]],
+    ["div", { class: "w2popup_body" },
+      ["p", {}, "  성적 조회 ", ["b", {}, "기간이"], " 아닙니다.  "],
+      ["p", {}, "학사일정을 확인하세요."],
+      ["span", { style: "display:none" }, "숨김 21011234"],
+      ["span", { hidden: "" }, "숨김2"],
+      ["span", { "aria-hidden": "true" }, "숨김3"],
+      ["script", {}, "var x = '스크립트';"],
+      ["input", { type: "text", value: "홍길동" }]],
+    ["div", { class: "btn_area" }, ["button", {}, "확인"], ["input", { type: "button", value: "취소" }]],
+    ["a", { class: "btnClose" }, "닫기2"],
+    ["div", { class: "modal-footer" }, ["span", {}, "푸터"]]];
+  eq(S.popupMessageText(box, TREE), "알림\n성적 조회 기간이 아닙니다.\n학사일정을 확인하세요.");
+});
+
+const G = S.compileGlossary(GLOSSARY.terms);
+// A naive word-by-word "machine translator", like Chrome's on 성적 ("sexual"). It keeps [n] and
+// Latin words. `seen` records everything it was given.
+function fakeTranslator(dropTokens) {
+  const words = { "성적": "sexual", "조회": "inquiry", "기간이": "period", "아닙니다": "is not", "수강신청": "taking-application",
+                  "신청": "application", "을": "", "를": "", "이": "", "확인하세요": "please check", "서비스": "service" };
+  const seen = [];
+  const fn = (text) => {
+    seen.push(text);
+    let out = text;
+    for (const ko of Object.keys(words).sort((a, b) => b.length - a.length)) out = out.split(ko).join(" " + words[ko] + " ");
+    if (dropTokens) out = out.replace(/\[\d+\]/g, "");
+    return out.replace(/\s+/g, " ").trim();
+  };
+  fn.seen = seen;
+  return fn;
+}
+
+test("glossary: built from data/glossary.json and the menu names", () => {
+  const byKo = new Map(GLOSSARY.terms.map((t) => [t.ko, t]));
+  eq(byKo.get("성적").en, "grades");
+  eq(byKo.get("서비스 기간이 아닙니다").en, "not open right now");
+  eq(byKo.get("수강정정").en, "add/drop");
+  ok(GLOSSARY.terms.some((t) => t.from === "menu"), "menu names (name_ko → name_en) are added");
+  ok(!byKo.has("더보기"), "menu_skip: our UI notes are not glossary terms");
+  ok(GLOSSARY.terms.every((t) => !S.hasHangul(t.en)));
+});
+
+test("glossary: 성적 never becomes 'sexual'", () => {
+  for (const text of ["성적 조회 기간이 아닙니다.", "성적을 확인하세요", "[1] 성적 조회"]) {
+    for (const drop of [false, true]) {
+      const tr = fakeTranslator(drop);
+      const out = S.translateWithGlossary(text, G, tr);
+      ok(/grades/i.test(out), `${text} → ${out}`);
+      ok(!/sexual/i.test(out), `${text} → ${out}`);
+      ok(tr.seen.every((s) => s.indexOf("성적") < 0), `the translator saw 성적: ${tr.seen}`);
+    }
+  }
+});
+
+test("glossary: placeholders go back as the English term; a dropped one falls back to inline English", () => {
+  const plan = S.prepareTranslation("성적 조회 기간이 아닙니다", G);
+  ok(plan.source.indexOf("성적") < 0 && /\[0\]/.test(plan.source), plan.source);
+  eq(plan.found.map((f) => f.en), ["grades", "view", "period"]);
+  const back = S.finishTranslation("[0] [1] is not", { terms: ["grades", "period"] });
+  eq(back, { text: "Grades period is not", complete: true });
+  eq(S.finishTranslation("[0] is not", { terms: ["grades", "period"] }).complete, false);
+  const tr = fakeTranslator(true);
+  S.translateWithGlossary("성적을 확인하세요", G, tr);
+  eq(tr.seen.length, 2);
+  ok(/grades/.test(tr.seen[1]), tr.seen[1]); // the second try has the English inserted
+});
+
+test("glossary: longest term first, any spacing, the whole phrase", () => {
+  eq(S.glossaryGloss("수강신청 기간", G), [{ ko: "수강신청", en: "course registration" }, { ko: "기간", en: "period" }]);
+  eq(S.glossaryGloss("서비스기간이  아닙니다.", G), [{ ko: "서비스 기간이 아닙니다", en: "not open right now" }]);
+  eq(S.glossaryGloss("성적, 성적, 휴학", G).map((g) => g.en), ["grades", "leave of absence"]);
+  eq(S.glossaryGloss("Session TimeOut", G), []);
+  eq(S.translateWithGlossary("서비스 기간이 아닙니다.", G, fakeTranslator(false)), "Not open right now.");
+});
+
+test("no translator: a glossary-only gloss; alert()/confirm() get it inside the dialog", () => {
+  const gloss = S.glossaryGloss("성적 조회 기간이 아닙니다.", G);
+  ok(gloss.length >= 2 && gloss.every((g) => g.en && g.ko), JSON.stringify(gloss));
+  const text = S.dialogText("휴학 신청", null, S.glossaryGloss("휴학 신청", G), T);
+  eq(text, "휴학 신청\n\n" + T("dialog_key_terms") + "\n휴학 = leave of absence\n신청 = application");
+  eq(S.dialogText("휴학 신청", "Leave of absence application", [], T),
+     "휴학 신청\n\n" + T("dialog_english_heading") + "\nLeave of absence application");
+  eq(S.dialogText("안녕하세요", null, [], T), null); // nothing to add: the dialog stays as it is
+});
+
+test("placeTranslation: below the pop-up, else above / beside, never over its buttons", () => {
+  const vp = { width: 1200, height: 800 };
+  const size = { width: 320, height: 120 };
+  const p = S.placeTranslation({ left: 400, top: 200, right: 800, bottom: 400 }, size, vp, []);
+  eq([p.side, p.x, p.y], ["below", 400, 408]);
+  eq(S.placeTranslation({ left: 400, top: 500, right: 800, bottom: 760 }, size, vp, []).side, "above");
+  eq(S.placeTranslation({ left: 100, top: 20, right: 700, bottom: 780 }, size, vp, []).side, "right");
+  // a pop-up filling the screen: the overlay may cover its text, never its buttons
+  const buttons = [{ left: 500, top: 700, right: 700, bottom: 740 }, { left: 20, top: 20, right: 60, bottom: 40 }];
+  const full = S.placeTranslation({ left: 0, top: 0, right: 1200, bottom: 800 }, size, vp, buttons);
+  const box = { left: full.x, top: full.y, right: full.x + size.width, bottom: full.y + size.height };
+  ok(buttons.every((b) => box.right <= b.left || box.left >= b.right || box.bottom <= b.top || box.top >= b.bottom), JSON.stringify(full));
+  ok(full.x >= 8 && full.y >= 8 && box.right <= 1192 && box.bottom <= 792, JSON.stringify(full));
+});
+
+test("overlay texts come from messages.json", () => {
+  eq(T("popup_translated_by"), "Translated by Sejong Navigator");
+  ok(T("popup_key_terms") && T("popup_gloss_only") && T("popup_overlay_label") && T("translating"));
+});
+
 print("RESULT " + JSON.stringify({ passed, failures }));
 print("EXPORT " + JSON.stringify(exported));

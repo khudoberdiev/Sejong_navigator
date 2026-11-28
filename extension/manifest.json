@@ -56,6 +56,20 @@
         "shared.js",
         "context.js",
         "i18n.js",
+        "dialog_bridge.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://portal.sejong.ac.kr/*",
+        "*://sjpt.sejong.ac.kr/*",
+        "*://ecampus.sejong.ac.kr/*",
+        "*://library.sejong.ac.kr/*"
+      ],
+      "js": [
         "ui.js",
         "widget.js",
         "content.js"

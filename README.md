@@ -33,6 +33,7 @@ Edit `data/raw/<site>.json`, never `data/menu_map.json`, then rebuild:
 - The build stops and lists every problem: wrong or missing fields, unknown site, duplicate ids, a `parent_id` that does not exist, cycles, links between sites, a URL with a login token or session in its query (libseat links carry `?token=…`: store them without the query).
 - It adds one derived field, `label_en`: the English label users see (the site's own English label, else `name_en` without a note like "(home)" or "(footer)" that only tells our items apart). Search keeps using `name_en`.
 - It checks `data/answers.json` (answer cards, see below) and copies it to `extension/data/`.
+- It checks `data/glossary.json` (pop-up translation terms) and writes `extension/data/glossary.json`: those terms plus every menu `name_ko` → `name_en` (a Korean name with two English names, or one in `menu_skip`, is left out).
 - It adds `portal.root` (the portal main page; every route starts there) and hangs every top-level portal item under it.
 - The top-level items of the other sites hang under the portal link that opens them: SJPT under `portal.sjpt`, e-Campus under `portal.ecampus`, the library under `portal.library` (`ENTRY_POINTS` in the script). So a route from the portal into SJPT always goes through `portal.sjpt`, which opens SJPT in a new tab.
 - `tests/test_menu_map.py` fails while `menu_map.json` is older than the raw files.
@@ -75,7 +76,6 @@ Run ONE backend from the project root, on **port 8000** (or change `BACKEND_URL`
 ```bash
 docker compose up --build                        # FastAPI on http://127.0.0.1:8000
 docker compose --profile tcp up --build          # + server_ai on http://127.0.0.1:8001
-docker compose --profile translate up            # + self-hosted LibreTranslate on :5000
 SEJONG_MODEL=models/e5-small-sejong docker compose up   # serve the fine-tuned model
 ```
 
@@ -165,12 +165,15 @@ How a step is found on the page:
 - The labels come from `extension/data/menu_map.json` plus your recorded items that have an English name. `scripts/build_menu_map.py` keeps that copy up to date.
 - It pauses while recording, so recordings keep the Korean labels.
 
-**Pop-up translation** (on by default):
-- Modal pop-ups (dialogs and "layer" pop-ups, in any frame) and `alert()`/`confirm()` messages get an English overlay in the corner. For `alert()` the overlay appears after you close the alert.
-- Translation runs **on this computer**:
-  1. Chrome's built-in Translator API (Chrome 138+). Free, no key. A one-time language download starts when you click **Download translator** in the overlay.
-  2. Optional: your own LibreTranslate (`docker compose --profile translate up`, then set `TRANSLATE_URL` in `config.js`).
-- No public translation service is ever used, because pop-ups can contain personal data.
+**Pop-up translation** (on by default, Settings → "Translate Korean pop-ups"):
+- **Only the sites' own pop-ups:** `dialog[open]`, `[role=dialog]`/`[role=alertdialog]`/`[aria-modal=true]`, SJPT's WebSquare popups (`.w2popup_window`) and the portal/library modal boxes (`.modal`, `.layer_popup`, `.pop_layer`, …, positioned fixed/absolute). Never normal page text, menus, tables, or boxes with form fields or grids (`S.popupTrigger` in `shared.js`). Each frame handles its own pop-ups.
+- **Only the message:** the pop-up's visible text without buttons, button bars, inputs, scripts or hidden elements (`S.popupMessageText`). No Hangul = nothing is shown.
+- **Our own overlay:** a small dark box (the widget's dark style, closed Shadow DOM, `translation.css`) next to or below the pop-up, never over its buttons (`S.placeTranslation`), with "Translated by Sejong Navigator" and ×. It shows only while the pop-up is open and goes away when the pop-up closes. × hides it until that pop-up opens again.
+- **`alert()` / `confirm()`:** the page cannot draw while Chrome's dialog is open, so the English goes into the dialog text, under the site's message (and goes away with the dialog). The return value is unchanged. The first time a message appears it gets the glossary's key words; it is then translated in memory, so the same message next time shows the full translation.
+  - `page_hook.js` (page world, `document_start`) wraps `alert`/`confirm`, and also any `alert`/`confirm` the site assigns later. The page world has no `chrome.*` API, so `dialog_bridge.js` (isolated world, also `document_start`; it loads the setting and the glossary) answers it synchronously through attributes on `<html>`, which both worlds share.
+  - **Check it in the console** (any context): `document.documentElement.dataset` shows `sejongNavHook: "alert confirm"` (hook installed), `sejongNavBridge: "ready 298"` (bridge listening, glossary loaded; `loading`, `off` = setting off, `gone` = extension reloaded, so reload the tab) and, after a dialog, `sejongNavLast` (`key words 3`, `translated`, `no Korean`, `no glossary words`, …; never the text).
+- **Glossary:** `data/glossary.json` (Sejong terms: 성적 → grades, 수강신청 → course registration, 서비스 기간이 아닙니다 → not open right now, …) plus every menu `name_ko` → `name_en` from `data/raw/*.json` (`scripts/build_menu_map.py` writes `extension/data/glossary.json`; `menu_skip` lists menu names left out). Glossary terms are replaced by `[0]`, `[1]`… before machine translation and the English term is put back afterwards (if the translator drops a placeholder, the text is translated again with the English terms already inserted), so 성적 never becomes "sexual". Without a translator the overlay shows the glossary terms found ("Key words").
+- **Privacy:** translation runs **on this computer** only: Chrome's built-in Translator API (Chrome 138+; a one-time language download starts when you click **Download translator** in the overlay). The pop-up text is never sent to the backend, to `background.js` or to any service, never stored and never logged.
 
 **Record a menu** (produces `menu_map.json` data):
 1. Log in to the site normally. Open the side panel → **Record menu**.

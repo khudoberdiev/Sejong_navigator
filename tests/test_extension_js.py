@@ -56,6 +56,7 @@ def js_run(tmp_path_factory):
         (EXT / "shared.js").read_text(encoding="utf-8") + "\n"
         + "const EN_MESSAGES = " + MESSAGES.read_text(encoding="utf-8") + ";\n"
         + "const USED_KEYS = " + json.dumps(sorted(used_message_keys())) + ";\n"
+        + "const GLOSSARY = " + (EXT / "data" / "glossary.json").read_text(encoding="utf-8") + ";\n"
         + (ROOT / "tests" / "js" / "shared.test.js").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
@@ -129,7 +130,9 @@ def test_translation_never_uses_a_public_service():
         for host in ("translate.googleapis", "translate.google", "api.mymemory", "libretranslate.com",
                      "deepl.com", "papago"):
             assert host not in text, f"{js.name} mentions {host}"
-    assert 'TRANSLATE_URL: ""' in (EXT / "config.js").read_text(encoding="utf-8")  # off unless self-hosted
+    # Problem G: no translation service at all (not even a self-hosted one): Chrome's on-device
+    # Translator API only (tests/test_popup_translation.py)
+    assert "TRANSLATE_URL" not in (EXT / "config.js").read_text(encoding="utf-8")
 
 
 def test_backend_url_lives_only_in_config():
@@ -155,8 +158,9 @@ def test_injected_files_match_the_manifest_content_scripts():
     files = json.loads(literal)
     manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
     main = next(s for s in manifest["content_scripts"] if s.get("world") == "MAIN")
-    isolated = next(s for s in manifest["content_scripts"] if s.get("world") != "MAIN")
-    assert files == {"css": isolated["css"], "isolated": isolated["js"], "main": main["js"]}
+    early, isolated = [s for s in manifest["content_scripts"] if s.get("world") != "MAIN"]
+    assert early["run_at"] == "document_start" and isolated["run_at"] == "document_idle"
+    assert files == {"css": isolated["css"], "main": main["js"], "early": early["js"], "isolated": isolated["js"]}
 
 
 def _css_rules(css):
@@ -329,7 +333,7 @@ def test_content_scripts_never_call_chrome_directly():
     # Only context.js touches chrome.runtime / chrome.storage; a direct call in an orphaned
     # content script throws "Extension context invalidated" (widget.js:124 did).
     direct = re.compile(r"chrome\.(runtime|storage)\.")
-    for name in ("content.js", "widget.js", "ui.js", "i18n.js"):
+    for name in ("content.js", "widget.js", "ui.js", "i18n.js", "dialog_bridge.js"):
         code = "\n".join(line for line in (EXT / name).read_text(encoding="utf-8").splitlines()
                          if not line.strip().startswith("//"))
         assert not direct.search(code), f"{name}: use SejongContext (context.js) instead"
@@ -337,11 +341,15 @@ def test_content_scripts_never_call_chrome_directly():
     assert "C.onDead(() => instance.shutdown())" in content
     shutdown = content.split("instance.shutdown = () => {", 1)[1].split("\n  };", 1)[0]
     for step in ("clearPointer()", "widget.destroy()", "englishObserver.disconnect()", "popupObserver.disconnect()",
-                 'removeEventListener("click", onDocumentClick, true)', 'removeEventListener("sejong-nav-dialog", onPageDialog)'):
+                 'removeEventListener("click", onDocumentClick, true)', "removeOverlay()"):
         assert step in shutdown, step
+    # the alert()/confirm() bridge stops listening too (dialog_bridge.js)
+    bridge = (EXT / "dialog_bridge.js").read_text(encoding="utf-8")
+    assert 'C.onDead(() => {\n    document.removeEventListener("sejong-nav-dialog", onPageDialog);' in bridge
     # context.js loads before everything that uses it, everywhere
     manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
-    js = next(s for s in manifest["content_scripts"] if "content.js" in s["js"])["js"]
+    # the isolated-world entries run in this order (document_start, then document_idle)
+    js = [f for s in manifest["content_scripts"] if s.get("world") != "MAIN" for f in s["js"]]
     assert js.index("context.js") < min(js.index(f) for f in ("i18n.js", "ui.js", "widget.js", "content.js"))
     popup = (EXT / "popup.html").read_text(encoding="utf-8")
     assert popup.index('src="context.js"') < popup.index('src="i18n.js"') < popup.index('src="ui.js"')

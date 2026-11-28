@@ -228,7 +228,7 @@ def test_find_cycles_reports_each_cycle_once():
 
 def test_no_url_in_data_carries_a_login_token():
     # libseat links carry ?token=... (a login): never store, log or send one
-    for path in sorted((build.ROOT / "data").rglob("*.json")) + [build.EXTENSION_COPY, build.ANSWERS_COPY]:
+    for path in sorted((build.ROOT / "data").rglob("*.json")) + [build.EXTENSION_COPY, build.ANSWERS_COPY, build.GLOSSARY_COPY]:
         assert "token=" not in path.read_text(encoding="utf-8").lower(), path
     for item in load_menu_items().values():
         if item.url and "libseat." in item.url:

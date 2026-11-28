@@ -64,3 +64,15 @@ sejong-nav-arrow {
 /* Recorder: short flash on the clicked element */
 .sejong-rec-ok { outline: 3px solid #1a7f37 !important; outline-offset: 2px !important; }
 .sejong-rec-skip { outline: 3px dashed #9a6700 !important; outline-offset: 2px !important; }
+
+/* Pop-up translation: the host of the English overlay (content.js), drawn inside its own closed
+   Shadow DOM (translation.css: the widget's dark look, never the site's red). Here only what
+   places it: fixed, on top of the site's pop-up; left/top/display are set inline by content.js
+   (S.placeTranslation: next to or below the pop-up, never over its buttons). */
+sejong-nav-translation {
+  all: initial !important;
+  position: fixed !important;
+  z-index: 2147483646 !important;
+  box-sizing: border-box !important;
+  pointer-events: auto !important;
+}

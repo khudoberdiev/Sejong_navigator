@@ -27,10 +27,13 @@
 //   (generic labels like "더보기" stay alone elsewhere). Hover shows the Korean original.
 //   Paused while recording, so recordings keep the real Korean labels.
 //
-// POP-UP TRANSLATION: a MutationObserver (in every frame) notices modal pop-ups; page_hook.js
-//   reports alert()/confirm() texts. The top frame translates Korean → English ON THIS
-//   COMPUTER (Chrome's built-in Translator API, or a self-hosted LibreTranslate) and shows
-//   an overlay. Nothing is sent to a third-party service.
+// POP-UP TRANSLATION: only the sites' own pop-ups (dialogs, SJPT WebSquare popups, portal/library
+//   modals: S.popupTrigger), never page text, menus or tables. In the frame of the pop-up, its
+//   message text (no buttons, nothing hidden: S.popupMessageText) is translated Korean → English
+//   ON THIS COMPUTER (Chrome's built-in Translator API; Sejong terms from the glossary are
+//   protected first, S.translateWithGlossary; no translator = a glossary-only gloss) and shown in
+//   our own dark overlay next to the pop-up, while it is open. alert()/confirm() get the English
+//   inside the dialog (page_hook.js + dialog_bridge.js, both at document_start). Pop-up text is never sent anywhere or logged.
 (() => {
   // One live copy per frame. Injected twice (about:blank frames, or background.js injecting
   // while the manifest's copy is running): the second one stops here. After the extension is
@@ -61,7 +64,7 @@
 
   // Leftovers in the page from an earlier copy: its highlight frame, and the old design's
   // label bubble and the class it put on the site's element.
-  for (const old of document.querySelectorAll("sejong-nav-frame, sejong-nav-arrow, sejong-nav-widget, #sejong-nav-pointer")) old.remove();
+  for (const old of document.querySelectorAll("sejong-nav-frame, sejong-nav-arrow, sejong-nav-widget, sejong-nav-translation, #sejong-nav-pointer, #sejong-nav-translation")) old.remove();
   for (const old of document.querySelectorAll(".sejong-nav-highlight")) old.classList.remove("sejong-nav-highlight");
 
   const ITEM = "li, [role=treeitem], [role=menuitem]";
@@ -194,7 +197,10 @@
     if (area !== "local") return;
     if (changes.recording) recording = !!changes.recording.newValue;
     if (changes.keepEnglish) settings.keepEnglish = changes.keepEnglish.newValue !== false;
-    if (changes.translatePopups) settings.translatePopups = changes.translatePopups.newValue !== false;
+    if (changes.translatePopups) {
+      settings.translatePopups = changes.translatePopups.newValue !== false;
+      scanPopups();
+    }
     if (changes.recording || changes.keepEnglish) updateEnglish();
   });
 
@@ -635,15 +641,29 @@
   }
 
   // ---------------------------------------------------------------- pop-up translation
+  // PRIVACY: pop-up text stays in this frame. It goes only to dialog_bridge.js's L.translate
+  // (Chrome's on-device Translator API + S.translateWithGlossary); never to background.js, the
+  // backend or the console. The only message sent here is "ui:translationCss" (no page text).
 
-  const MODAL = "dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], " +
-    "[id*=popup i], [class*=popup i], [id*=modal i], [class*=modal i], [id*=layer i], [class*=layer i]";
-  const OVERLAY_ID = "sejong-nav-translation";
-  const reported = new WeakMap(); // element -> text already reported
+  const OVERLAY_TAG = "sejong-nav-translation";
+  const NAVIGATION = "nav, [role=navigation], [role=menu], [role=menubar], [role=tree], [role=tablist]";
+  const FORM_FIELDS = "input:not([type=button]):not([type=submit]):not([type=reset]):not([type=hidden]):not([type=image]), " +
+    "textarea, select, [role=grid], [role=table], [class*=w2grid i], table tr:nth-child(4)";
+  const BUTTONS = "button, input[type=button], input[type=submit], [role=button], a[class*=btn i], [class*=btn i]";
+  // dialog_bridge.js (same isolated world, loaded at document_start): the glossary and Chrome's
+  // on-device translator, shared with the alert()/confirm() bridge.
+  const L = globalThis.SejongLocalTranslate;
+  let translationCss = null; // translation.css, from background.js
+  let dismissed = null;      // the open pop-up whose overlay the student closed with ×
+  let overlay = null;        // {host, popup, popupBox, text, body, job}
   let popupTimer = null;
-  const popupObserver = new MutationObserver(() => {
+  let popupPoll = null;
+
+  const popupObserver = new MutationObserver((records) => {
+    // Our own overlay moving (left/top) is not a change of the page.
+    if (overlay && records.every((r) => r.target === overlay.host)) return;
     clearTimeout(popupTimer);
-    popupTimer = setTimeout(scanPopups, 400);
+    popupTimer = setTimeout(scanPopups, 250);
   });
 
   function startPopupWatch() {
@@ -654,156 +674,193 @@
     scanPopups();
   }
 
-  function looksLikeModal(el) {
-    if (el.id === OVERLAY_ID || el.closest(FRAME_TAG)) return false;
-    if (el.matches(MENU_CONTAINERS) || el.closest("nav, [role=navigation], [role=menu], [role=menubar]")) return false;
-    if (!isVisible(el)) return false;
+  // The DOM adapter for S.popupMessageText.
+  const DOM_TEXT = {
+    kids: (n) => n.childNodes,
+    isText: (n) => n.nodeType === Node.TEXT_NODE,
+    text: (n) => n.nodeValue,
+    tag: (n) => (n.nodeType === Node.ELEMENT_NODE ? n.localName : "#other"),
+    attr: (n, name) => (n.nodeType === Node.ELEMENT_NODE ? n.getAttribute(name) : null),
+    hidden: (n) => {
+      if (n.nodeType !== Node.ELEMENT_NODE) return true; // comments etc.
+      const style = getComputedStyle(n);
+      return style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse";
+    },
+  };
+
+  // A full-screen wrapper (Bootstrap .modal, a dimmed layer) → the box inside it.
+  function popupBox(el) {
     const r = el.getBoundingClientRect();
-    if (r.width * r.height < 4000) return false;
-    if (el.matches("dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]")) return true;
-    const position = getComputedStyle(el).position;
-    return position === "fixed" || position === "absolute";
+    if (r.width < innerWidth * 0.9 || r.height < innerHeight * 0.9) return el;
+    const inner = el.querySelector(".modal-content, .modal-dialog, .w2popup_window, [class*=content i], [class*=box i]");
+    return inner && isVisible(inner) ? inner : el;
   }
 
-  function reportPopup(text, kind) {
-    C.send({ type: "popup:found", text: text.slice(0, 3000), kind });
+  function popupInfo(el) {
+    const box = popupBox(el);
+    const r = box.getBoundingClientRect();
+    const visible = isVisible(el) && el.getAttribute("aria-hidden") !== "true";
+    return {
+      el, box,
+      semantic: el.matches(S.POPUP_SEMANTIC),
+      site: el.matches(S.POPUP_SITE),
+      ours: !!el.closest(`${OVERLAY_TAG}, ${WIDGET_TAG}, ${FRAME_TAG}, ${ARROW_TAG}`),
+      visible,
+      area: r.width * r.height,
+      position: getComputedStyle(el).position,
+      inNavigation: el.matches(MENU_CONTAINERS) || !!el.closest(NAVIGATION),
+      inTable: !!el.closest("td, th, table"),
+      hasForm: visible && [...el.querySelectorAll(FORM_FIELDS)].some(isVisible),
+      text: visible ? S.popupMessageText(el, DOM_TEXT) : "",
+    };
+  }
+
+  // The open pop-up to translate: outermost candidates that pass S.popupTrigger; the last one in
+  // the page (pop-ups are appended, so the newest is on top).
+  function findPopup() {
+    const all = [...document.querySelectorAll(S.POPUP_SELECTOR)];
+    const outer = all.filter((c) => !all.some((o) => o !== c && o.contains(c)));
+    let found = null;
+    for (const el of outer) {
+      const info = popupInfo(el);
+      if (S.popupTrigger(info)) found = info;
+    }
+    return found;
   }
 
   function scanPopups() {
-    if (!settings.translatePopups) return;
-    const candidates = [...document.querySelectorAll(MODAL)].filter(looksLikeModal);
-    for (const el of candidates.filter((c) => !candidates.some((o) => o !== c && o.contains(c)))) {
-      const text = (el.innerText || "").trim();
-      if (!S.hasHangul(text) || reported.get(el) === text) continue;
-      reported.set(el, text);
-      reportPopup(text, "pop-up");
-    }
+    if (dead || !L) return;
+    if (!settings.translatePopups) return removeOverlay();
+    const found = findPopup();
+    if (!found || found.el !== dismissed) dismissed = null; // closed: next time it opens, translate again
+    if (overlay && (!found || found.el !== overlay.popup)) removeOverlay();
+    if (!found || found.el === dismissed) return;
+    if (overlay && overlay.text === found.text) return placeOverlay();
+    showOverlay(found);
   }
 
-  const onPageDialog = (event) => { // from page_hook.js
-    if (!settings.translatePopups) return;
-    try {
-      const { kind, message } = JSON.parse(event.detail);
-      if (S.hasHangul(message)) reportPopup(message, kind);
-    } catch (e) { /* not ours */ }
-  };
-  document.addEventListener("sejong-nav-dialog", onPageDialog);
-
-  // --- top frame only: translate and show the overlay
-
-  const LANGS = { sourceLanguage: "ko", targetLanguage: "en" };
-  let translator = null;
-
-  // Returns {text, engine} | {needsDownload: true} | null
-  async function translateKo(text) {
-    let downloadable = false;
-    if (typeof Translator !== "undefined") {
-      try {
-        const availability = await Translator.availability(LANGS);
-        if (availability === "available") {
-          translator = translator || await Translator.create(LANGS);
-          return { text: await translator.translate(text), engine: t("engine_chrome") };
-        }
-        downloadable = availability === "downloadable" || availability === "downloading";
-      } catch (e) { /* API present but blocked here: try the next option */ }
-    }
-    const answer = await C.send({ type: "translate:libre", text });
-    if (answer && answer.ok && answer.data) return { text: answer.data, engine: t("engine_libre") };
-    return downloadable ? { needsDownload: true } : null;
+  function removeOverlay() {
+    clearInterval(popupPoll);
+    popupPoll = null;
+    if (!overlay) return;
+    overlay.host.remove();
+    overlay = null;
   }
 
-  function overlayRoot() {
-    let host = document.getElementById(OVERLAY_ID);
-    if (!host) {
-      host = document.createElement("div");
-      host.id = OVERLAY_ID;
-      host.attachShadow({ mode: "open" }); // the site's CSS cannot reach inside
-      document.documentElement.append(host);
-    }
-    return host.shadowRoot;
+  function makeNode(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text; // textContent only: page text is never parsed as HTML
+    return node;
   }
 
-  const OVERLAY_CSS = `
-    .box { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; width: min(380px, calc(100vw - 32px));
-           max-height: 50vh; overflow: auto; background: #fff; color: #1f2328; border: 2px solid #c3002f;
-           border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
-           font: 14px/1.45 system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; }
-    header { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px;
-             background: #c3002f; color: #fff; font-weight: 600; font-size: 13px; }
-    header button { background: none; border: 0; color: #fff; font-size: 16px; cursor: pointer; }
-    .body { padding: 10px; white-space: pre-wrap; }
-    .muted { color: #656d76; font-size: 12px; }
-    details { padding: 0 10px 10px; } summary { cursor: pointer; color: #656d76; font-size: 12px; }
-    .orig { white-space: pre-wrap; margin-top: 6px; color: #656d76; }
-    .action { margin: 0 10px 10px; padding: 5px 10px; border: 1px solid #c3002f; background: #fff;
-              color: #c3002f; border-radius: 6px; cursor: pointer; font: inherit; }
-    @media (prefers-color-scheme: dark) {
-      .box { background: #1c1f24; color: #e6edf3; } .action { background: #1c1f24; }
-    }`;
-
-  function renderOverlay({ title, message, original, action }) {
-    const root = overlayRoot();
-    const make = (tag, cls, text) => {
-      const node = document.createElement(tag);
-      if (cls) node.className = cls;
-      if (text !== undefined) node.textContent = text; // textContent only: page text is never parsed as HTML
-      return node;
-    };
-    const style = make("style", null, OVERLAY_CSS);
-    const box = make("div", "box");
-    const header = make("header");
-    const close = make("button", null, "✕");
+  function showOverlay(found) {
+    removeOverlay();
+    const host = document.createElement(OVERLAY_TAG);
+    setImportant(host, { display: "block", left: "-9999px", top: "0px" });
+    const shadow = host.attachShadow({ mode: "closed" }); // the site's CSS cannot reach inside
+    const style = makeNode("style");
+    const box = makeNode("div", "box");
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", t("popup_overlay_label"));
+    box.setAttribute("lang", "en");
+    const body = makeNode("div", "body");
+    const foot = makeNode("div", "foot");
+    const close = makeNode("button", "close", "×");
     close.title = t("close");
     close.setAttribute("aria-label", t("close"));
-    close.addEventListener("click", () => document.getElementById(OVERLAY_ID).remove());
-    header.append(make("span", null, title), close);
-    box.append(header, make("div", "body", message));
-    if (action) {
-      const button = make("button", "action", action.label);
-      button.addEventListener("click", action.run);
-      box.append(button);
-    }
-    const details = make("details");
-    details.append(make("summary", null, t("popup_original")), make("div", "orig", original));
-    box.append(details);
-    root.replaceChildren(style, box);
+    close.addEventListener("click", () => {
+      dismissed = found.el;
+      removeOverlay();
+    });
+    foot.append(makeNode("span", null, t("popup_translated_by")), close);
+    box.append(body, foot);
+    shadow.append(style, box);
+    document.documentElement.append(host);
+    const css = translationCss || C.send({ type: "ui:translationCss" }).then((a) => (a && a.ok ? a.data.css : ""));
+    Promise.resolve(css).then((text) => {
+      translationCss = text || translationCss;
+      style.textContent = text || "";
+      placeOverlay();
+    }).catch(() => {});
+    overlay = { host, popup: found.el, popupBox: found.box, text: found.text, body, job: {} };
+    // Closes that change no watched attribute (an ancestor removed, a parent's class): check.
+    popupPoll = setInterval(() => { if (!dead) scanPopups(); }, 1000);
+    fillOverlay(overlay, found.text);
   }
 
-  async function showTranslation(original, kind) {
-    const title = kind === "alert" || kind === "confirm" || kind === "prompt"
-      ? t("popup_title_dialog", [kind]) : t("popup_title_popup");
-    renderOverlay({ title, message: t("translating"), original });
-    const result = await translateKo(original);
-    if (result && result.text) {
-      renderOverlay({ title: t("popup_title_engine", [title, result.engine]), message: result.text, original });
-    } else if (result && result.needsDownload) {
-      renderOverlay({
-        title, original,
-        message: t("translator_needs_download"),
-        action: {
-          label: t("download_translator"),
-          run: async () => { // a click = the user gesture Chrome requires for the download
-            try {
-              translator = await Translator.create({
-                ...LANGS,
-                monitor(m) {
-                  m.addEventListener("downloadprogress", (e) => renderOverlay({ title, original, message: t("downloading", [Math.round(e.loaded * 100)]) }));
-                },
-              });
-              showTranslation(original, kind);
-            } catch (e) {
-              renderOverlay({ title, original, message: t("download_failed", [e.message]) });
-            }
-          },
-        },
-      });
+  async function fillOverlay(o, text) {
+    const job = (o.job = {});
+    const stale = () => overlay !== o || o.job !== job;
+    setBody(o, [makeNode("div", "note", t("translating"))]);
+    const [g, state] = await Promise.all([L.loadGlossary(), L.translatorState()]);
+    if (stale()) return;
+    if (state === "ready") {
+      try {
+        const english = await L.translate(text);
+        if (!stale()) setBody(o, [makeNode("div", "text", english)]);
+        return;
+      } catch (e) { /* fall back to the glossary below */ }
+      if (stale()) return;
+    }
+    const gloss = S.glossaryGloss(text, g);
+    const parts = [];
+    if (gloss.length) {
+      const list = makeNode("ul", "terms");
+      for (const term of gloss) {
+        const li = makeNode("li");
+        li.append(makeNode("span", "ko", term.ko + " "), document.createTextNode("— " + term.en));
+        list.append(li);
+      }
+      parts.push(makeNode("div", "note", t("popup_key_terms")), list);
+    }
+    if (state === "download") {
+      parts.push(makeNode("div", "note", t("translator_needs_download")));
+      const button = makeNode("button", "action", t("download_translator"));
+      button.addEventListener("click", () => downloadTranslator(o, text)); // the click = Chrome's user gesture
+      parts.push(button);
+    } else if (gloss.length) {
+      parts.push(makeNode("div", "note", t("popup_gloss_only")));
     } else {
-      renderOverlay({
-        title, original,
-        message: t("no_translator"),
+      return removeOverlay(); // nothing useful to show
+    }
+    setBody(o, parts);
+  }
+
+  async function downloadTranslator(o, text) {
+    try {
+      await L.download((percent) => {
+        if (overlay === o) setBody(o, [makeNode("div", "note", t("downloading", [percent]))]);
       });
+      if (overlay === o) fillOverlay(o, text);
+    } catch (e) {
+      if (overlay === o) setBody(o, [makeNode("div", "note", t("download_failed", [e.message]))]);
     }
   }
+
+  function setBody(o, parts) {
+    o.body.replaceChildren(...parts);
+    placeOverlay();
+  }
+
+  // Next to / below the pop-up (S.placeTranslation), never over its buttons.
+  function placeOverlay() {
+    if (!overlay) return;
+    const { host, popupBox: box } = overlay;
+    const popup = box.getBoundingClientRect();
+    const size = host.getBoundingClientRect();
+    const buttons = [...overlay.popup.querySelectorAll(BUTTONS)].filter(isVisible).map((b) => b.getBoundingClientRect());
+    const viewport = { width: document.documentElement.clientWidth || innerWidth, height: innerHeight };
+    const at = S.placeTranslation(popup, { width: size.width, height: size.height }, viewport, buttons);
+    const left = `${Math.round(at.x)}px`, top = `${Math.round(at.y)}px`;
+    if (host.style.left !== left || host.style.top !== top) setImportant(host, { left, top });
+  }
+  const onViewportChange = () => { if (overlay) placeOverlay(); };
+  addEventListener("scroll", onViewportChange, { passive: true, capture: true });
+  addEventListener("resize", onViewportChange, { passive: true });
+
+  // alert()/confirm() (page_hook.js) are answered by dialog_bridge.js: it runs at
+  // document_start, so page-load alerts are covered too.
 
   // ---------------------------------------------------------------- events
 
@@ -834,10 +891,6 @@
         if (hadEnglish) updateEnglish();
         break;
       }
-      case "popup:show":
-        if (window === window.top) showTranslation(msg.text, msg.kind);
-        sendResponse({ ok: true });
-        break;
       case "guide:probe":
         sendResponse(probeSteps(msg.path));
         break;
@@ -882,8 +935,10 @@
     popupObserver.disconnect();
     clearTimeout(englishTimer);
     clearTimeout(popupTimer);
+    try { removeOverlay(); } catch (e) { /* half gone */ }
+    removeEventListener("scroll", onViewportChange, { capture: true });
+    removeEventListener("resize", onViewportChange);
     document.removeEventListener("click", onDocumentClick, true);
-    document.removeEventListener("sejong-nav-dialog", onPageDialog);
   };
   C.onDead(() => instance.shutdown());
 

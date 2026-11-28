@@ -1,7 +1,6 @@
 # AI-generated — to be rewritten by me
 #   docker compose up --build                        FastAPI on http://127.0.0.1:8000
 #   docker compose --profile tcp up --build          + server_ai on http://127.0.0.1:8001
-#   docker compose --profile translate up            + LibreTranslate on http://127.0.0.1:5000
 #   SEJONG_MODEL=models/e5-small-sejong docker compose up    use the fine-tuned model
 # Ports bind to 127.0.0.1 only: the backend is for this computer, not the network.
 
@@ -30,17 +29,5 @@ services:
     ports:
       - "127.0.0.1:8001:8000"
 
-  libretranslate:
-    profiles: ["translate"]
-    image: libretranslate/libretranslate:latest   # pin a version tag once you have tested one
-    environment:
-      LT_LOAD_ONLY: "ko,en"
-    ports:
-      - "127.0.0.1:5000:5000"
-    volumes:
-      - translate-models:/home/libretranslate/.local
-    restart: unless-stopped
-
 volumes:
   model-cache:
-  translate-models:

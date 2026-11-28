@@ -44,15 +44,14 @@ def test_start_script_warms_up_then_runs_uvicorn():
 def test_compose_services_and_local_only_ports():
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     services = compose["services"]
-    assert set(services) == {"api", "server_ai", "libretranslate"}
+    assert set(services) == {"api", "server_ai"}  # no translation service: pop-ups are translated in Chrome
     assert services["api"]["ports"] == ["127.0.0.1:8000:8000"]   # same URL as config.js
     assert services["server_ai"]["profiles"] == ["tcp"]
-    assert services["libretranslate"]["profiles"] == ["translate"]
     for service in services.values():
         for port in service["ports"]:
             assert port.startswith("127.0.0.1:"), port
     assert "./data:/app/data:ro" in services["api"]["volumes"]
-    assert set(compose["volumes"]) == {"model-cache", "translate-models"}
+    assert set(compose["volumes"]) == {"model-cache"}
 
 
 def test_dockerignore_keeps_secrets_and_venv_out():

@@ -6,7 +6,8 @@
 //      frame of a tab which path steps it can see, tells one frame to highlight the step,
 //      and advances the step when the user clicks the highlight.
 //   4. Serves the Korean → English label pairs for Keep-English.
-//   5. Relays pop-ups found in any frame to the top frame; optional self-hosted translation.
+//   5. Serves the pop-up translation's glossary (extension/data/glossary.json). Pop-up TEXT never
+//      comes here: content.js translates it in the page's frame, on this computer.
 //   6. Serves the UI: the floating widget's state, styles and messages; Display setting.
 importScripts("config.js", "shared.js", "context.js", "i18n.js");
 
@@ -189,10 +190,13 @@ const getGuide = () => updateGuide(() => undefined);
 // installed or reloaded: Chrome injects manifest content scripts only into pages loaded later.
 // Inject the same files now (all frames). Tried once per page load (injectTried, cleared when the
 // tab navigates), so a page that refuses it is not hammered. → true if the injection ran.
+// The manifest's three content_scripts entries, in their order: main (page world, document_start),
+// early (isolated, document_start: the alert()/confirm() bridge), isolated (document_idle).
 const CONTENT_FILES = {
   css: ["content.css"],
-  isolated: ["config.js", "shared.js", "context.js", "i18n.js", "ui.js", "widget.js", "content.js"],
   main: ["page_hook.js"],
+  early: ["config.js", "shared.js", "context.js", "i18n.js", "dialog_bridge.js"],
+  isolated: ["ui.js", "widget.js", "content.js"],
 };
 const injectTried = new Set();
 chrome.webNavigation.onCommitted.addListener(({ tabId, frameId }) => { if (frameId === 0) injectTried.delete(tabId); });
@@ -204,7 +208,7 @@ async function injectContentScript(tabId) {
     const target = { tabId, allFrames: true };
     await chrome.scripting.insertCSS({ target, files: CONTENT_FILES.css });
     await chrome.scripting.executeScript({ target, files: CONTENT_FILES.main, world: "MAIN" });
-    await chrome.scripting.executeScript({ target, files: CONTENT_FILES.isolated });
+    await chrome.scripting.executeScript({ target, files: CONTENT_FILES.early.concat(CONTENT_FILES.isolated) });
     return true;
   } catch (e) {
     return false; // e.g. an error page, or the tab is still loading
@@ -455,20 +459,17 @@ async function answerCard(query) {
   };
 }
 
-// ------------------------------------------------------------------ 5. pop-up translation fallback
+// ------------------------------------------------------------------ 5. pop-up translation glossary
 
-// Only a LibreTranslate that YOU run (TRANSLATE_URL in config.js). Never a public service:
-// pop-ups can contain personal data.
-async function translateLibre(text) {
-  const base = self.SEJONG_CONFIG.TRANSLATE_URL;
-  if (!base) return null;
-  const res = await fetch(`${base}/translate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ q: text, source: "ko", target: "en", format: "text" }),
-  });
-  if (!res.ok) throw new Error(t("libretranslate_error", [res.status]));
-  return (await res.json()).translatedText || null;
+// data/glossary.json + the menu names (scripts/build_menu_map.py writes the extension's copy).
+// Only the glossary goes to content.js; the pop-up text is never sent here.
+let glossaryCache = null;
+async function glossaryTerms() {
+  if (!glossaryCache) {
+    glossaryCache = await fetch(chrome.runtime.getURL("data/glossary.json")).then((r) => r.json())
+      .then((g) => ({ terms: g.terms || [] })).catch(() => ({ terms: [] }));
+  }
+  return glossaryCache;
 }
 
 // ------------------------------------------------------------------ messages
@@ -510,18 +511,14 @@ const HANDLERS = {
   },
 
   "labels:get": () => labelPairs(),
-  // Any frame found a pop-up: the TOP frame translates it and shows the overlay.
-  "popup:found": async (m, sender) => {
-    if (sender.tab) await sendToFrame(sender.tab.id, 0, { type: "popup:show", text: m.text, kind: m.kind });
-    return true;
-  },
-  "translate:libre": (m) => translateLibre(m.text),
+  "glossary:get": () => glossaryTerms(), // the pop-up translation's glossary (no page text comes here)
 
   // ---- the floating widget (a content script: it cannot read extension files itself)
   "ui:tabId": (m, sender) => (sender.tab ? sender.tab.id : null),
   "ui:state": async (m, sender) => guideStateFor(sender.tab ? sender.tab.id : m.tabId),
   "ui:css": () => uiCss(),
   "ui:arrowCss": () => arrowCssText(),
+  "ui:translationCss": () => translationCssText(),
   "widget:close": () => closeWidget(),
   "tab:open": async (m, sender) => {
     if (!sender.tab || !/^https?:\/\//i.test(String(m.url))) throw new Error(t("bad_url"));
@@ -557,6 +554,13 @@ let arrowCssCache = null;
 async function arrowCssText() {
   if (arrowCssCache === null) arrowCssCache = await (await fetch(chrome.runtime.getURL("arrow.css"))).text();
   return { css: arrowCssCache };
+}
+
+// The pop-up translation overlay's styles (content.js puts them in its shadow root).
+let translationCssCache = null;
+async function translationCssText() {
+  if (translationCssCache === null) translationCssCache = await (await fetch(chrome.runtime.getURL("translation.css"))).text();
+  return { css: translationCssCache };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
