@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Real-model tests. Skipped by default; run with:  .venv/bin/python -m pytest -m slow"""
 import pytest
 

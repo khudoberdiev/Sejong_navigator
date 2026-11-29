@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // Isolated world, document_start, every frame (manifest; background.js injects it into tabs that
 // were open before the extension loaded). Two jobs:
 //

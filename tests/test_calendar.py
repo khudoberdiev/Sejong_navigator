@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Academic-calendar answers (core/calendar.py, data/calendar.json, data/calendar_rules.json).
 
 Lexical only (weight 0) unless noted: FakeEmbedder (conftest.py) is not a real model;

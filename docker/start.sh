@@ -1,5 +1,4 @@
 #!/bin/sh
-# AI-generated — to be rewritten by me
 # Load the menu map and the model BEFORE accepting requests, so the first /search is fast
 # (the first container start downloads the model into the model-cache volume).
 set -e

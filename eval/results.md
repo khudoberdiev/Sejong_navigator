@@ -1,4 +1,3 @@
-<!-- AI-generated — to be rewritten by me -->
 # Search evaluation
 
 Model: `intfloat/multilingual-e5-small`, 45 questions (eval/questions.py), 339 menu items (data/menu_map.json, data `877f1aa26764ade4`). Regenerate with `.venv/bin/python -m eval.run_eval`.

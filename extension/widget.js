@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // The floating in-page widget: the default UI (Settings → Display → "Side panel" switches back).
 // content.js creates it in the TOP frame of Sejong pages only. Three views, like Zoom:
 //   mini     a small "—" pill; click it to expand

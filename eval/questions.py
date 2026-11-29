@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Evaluation questions: (language, question, expected item id, what makes it hard).
 
 These were written BEFORE any tuning. Keep them that way: when you change the

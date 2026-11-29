@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 import pytest
 
 from core.models import MenuItem

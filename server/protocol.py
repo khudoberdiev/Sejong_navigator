@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """HTTP/1.1 message parsing and rendering (RFC 9112), just enough for this API.
 
 Request format on the wire:

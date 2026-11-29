@@ -1,6 +1,4 @@
-# AI-generated — to be rewritten by me
 """Sockets: accept loop, one thread per connection, keep-alive and timeouts.
-Optionally one UDP stats datagram per answered request (server/stats.py).
 
     listening socket ──accept()──> connection socket ──> new thread:
         loop:  read_request → handle → write response
@@ -41,14 +39,13 @@ def _lingering_close(conn: socket.socket) -> None:
 class HTTPServer:
     """A threaded HTTP/1.1 server. ``port=0`` picks a free port (see ``.port``)."""
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 8000, log: bool = True, stats=None) -> None:
+    def __init__(self, host: str = "127.0.0.1", port: int = 8000, log: bool = True) -> None:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind((host, port))
         self.sock.listen(128)
         self.host, self.port = self.sock.getsockname()[:2]
         self.log = log
-        self.stats = stats  # a server.stats.StatsSender, or None
         self._running = False
         self._connections: set[socket.socket] = set()
         self._lock = threading.Lock()
@@ -107,10 +104,8 @@ class HTTPServer:
                 response = handle(request)
                 keep_alive = request.keep_alive()
                 conn.sendall(response.to_bytes(keep_alive, head_only=request.method == "HEAD"))
-                ms = (time.perf_counter() - started) * 1000
-                if self.stats is not None:
-                    self.stats.send(request.method, request.path, response.status, ms)
                 if self.log:
+                    ms = (time.perf_counter() - started) * 1000
                     print(f"{address[0]} {request.method} {request.target} {response.status} {ms:.1f}ms",
                           file=sys.stderr)
                 if not keep_alive:

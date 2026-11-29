@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // The guide UI: search box with suggestions → top results → click path (breadcrumbs, Korean +
 // English) → "Show me on this page" / Stop / Open → status line → Settings.
 // ONE implementation, mounted in two places:

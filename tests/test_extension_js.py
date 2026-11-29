@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Extension checks that need no browser.
 
 * extension/shared.js unit tests (tests/js/shared.test.js), run with macOS JavaScriptCore
@@ -173,7 +172,6 @@ def _css_rules(css):
 
 def test_highlight_frame_draws_nothing_outside_itself():
     css = (EXT / "content.css").read_text(encoding="utf-8")
-    assert css.startswith("/* AI-generated")
     rules = [(sel.strip(), body) for sel, body in _css_rules(css)]
     frame = [(sel, body) for sel, body in rules if "sejong-nav-frame" in sel]
     assert frame, "no sejong-nav-frame rules"
@@ -256,7 +254,7 @@ def test_side_panel_html_has_no_hard_coded_text():
                 self.found.append(text)
 
     parser = Text()
-    parser.feed((EXT / "popup.html").read_text(encoding="utf-8").replace("<!-- AI-generated — to be rewritten by me -->", ""))
+    parser.feed((EXT / "popup.html").read_text(encoding="utf-8"))
     assert parser.found == [], f"hard-coded text in popup.html: {parser.found}"
 
 
@@ -274,7 +272,6 @@ def test_widget_lives_in_a_closed_shadow_root_below_the_frame():
 
 def test_arrow_is_56px_with_a_28px_thick_arrow_a_label_and_a_bounce():
     css = (EXT / "arrow.css").read_text(encoding="utf-8")
-    assert css.startswith("/* AI-generated")
     css = css.split("@media (prefers-reduced-motion", 1)[0]  # the normal rules only
     arrow = dict((sel.strip(), body) for sel, body in _css_rules(css))[".arrow"]
     assert "width: 56px" in arrow and "height: 56px" in arrow and "3px solid #d97757" in arrow

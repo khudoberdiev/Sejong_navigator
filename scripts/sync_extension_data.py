@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Copy data/menu_map.json into the extension (used by Keep-English).
 
     .venv/bin/python scripts/sync_extension_data.py

@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Sanity checks on data/menu_map.json, its loader, and scripts/build_menu_map.py."""
 import html
 import json

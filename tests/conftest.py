@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Every test uses FakeEmbedder, so nothing downloads the model, except tests
 marked @pytest.mark.slow, which use the real one. Run those with:  pytest -m slow
 """

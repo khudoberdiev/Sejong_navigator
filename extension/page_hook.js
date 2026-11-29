@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // Runs in the PAGE's own JavaScript world (manifest: "world": "MAIN", run_at document_start,
 // every frame), before the site's scripts. Korean university sites show many messages with
 // window.alert()/confirm(). While Chrome's dialog is open the page cannot draw anything (no

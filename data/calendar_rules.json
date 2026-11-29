@@ -1,5 +1,5 @@
 {
- "_comment": "AI-generated — to be rewritten by me. Rules for answering academic-calendar questions from data/calendar.json (core/calendar.py; the backend's GET /calendar, the extension's answer card, eval/run_eval.py). The rows are LOOKED UP, never trained on: their dates change every semester. scripts/build_menu_map.py checks that every item id here exists and every message key is in extension/_locales/en/messages.json. Words are matched as whole words (Latin) or as substrings (Hangul), after the same normalization as search.",
+ "_comment": "Rules for answering academic-calendar questions from data/calendar.json (core/calendar.py; the backend's GET /calendar, the extension's answer card, eval/run_eval.py). The rows are LOOKED UP, never trained on: their dates change every semester. scripts/build_menu_map.py checks that every item id here exists and every message key is in extension/_locales/en/messages.json. Words are matched as whole words (Latin) or as substrings (Hangul), after the same normalization as search.",
  "version": 1,
  "date_words": [
   "when",

@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // Runs in every frame (all_frames) of the four Sejong sites. Two features:
 //
 // RECORDER: reads ONLY navigation menu entries: their label, a CSS selector, the link,

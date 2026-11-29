@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Menu graph and BFS shortest click path."""
 from __future__ import annotations
 

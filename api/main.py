@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Temporary FastAPI server: a thin HTTP wrapper around core/.
 
 Run it from the project root:

@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Problem K: in-page hints for tricky pages (data/hints.json).
 
 Lookup, the Done-state text and the extra step's item are unit-tested in tests/js/shared.test.js.

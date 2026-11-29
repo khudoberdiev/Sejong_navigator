@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // Service worker. Five jobs:
 //   1. The only code that talks to the backend (BACKEND_URL in config.js).
 //   2. Keeps the menu recorder's data in chrome.storage.local and merges what content scripts send.

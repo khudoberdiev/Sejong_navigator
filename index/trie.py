@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Prefix tree (trie) used for autocomplete in core.suggest.
 
 Keys are stored in normalized form (see index/text.py), so matching ignores

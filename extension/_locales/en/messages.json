@@ -4,7 +4,7 @@
     "description": "Extension name (toolbar, panel, widget title)."
   },
   "ext_description": {
-    "message": "AI-generated — to be rewritten by me. Find pages on Sejong University websites, record their menus, read them in English.",
+    "message": "Find pages on Sejong University websites and get guided there step by step.",
     "description": "Chrome Web Store / chrome://extensions description."
   },
   "language_name": {

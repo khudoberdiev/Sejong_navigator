@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // Is the extension still there? When it is reloaded or updated, the content scripts already
 // running in open Sejong tabs are orphaned: chrome.runtime.id is gone and every chrome.* call
 // throws "Extension context invalidated" (an uncaught error in the page's console; widget.js

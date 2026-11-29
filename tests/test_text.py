@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 from index.text import decompose_hangul, normalize
 
 

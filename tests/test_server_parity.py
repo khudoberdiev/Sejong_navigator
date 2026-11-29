@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """api/ (FastAPI) and server/ (raw TCP) must answer every request identically:
 same status, same headers (minus date/server/connection) and the same body BYTES.
 

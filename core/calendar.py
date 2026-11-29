@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Academic-calendar answers: "when does spring semester start", "수강신청 언제", "qishki ta'til qachon".
 
 The rows (data/calendar.json, 150 rows from SJPT 학사일정) are LOOKED UP, never trained on:

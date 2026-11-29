@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // Unit tests for extension/shared.js. tests/test_extension_js.py glues shared.js + this file
 // together and runs them with macOS JavaScriptCore (no browser, no Node).
 // Output: one "RESULT {...}" line and one "EXPORT {...}" line (a recorded menu map).

@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Routing, CORS and the five endpoints. Calls ONLY core/
 
 Every rule here copies what api/ (FastAPI + Starlette CORSMiddleware) does, so

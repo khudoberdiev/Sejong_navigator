@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Text normalisation shared by the trie and lexical search.
 
 normalize() runs these steps, in order:

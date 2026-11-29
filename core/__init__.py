@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Shared interface for every Sejong Navigator server.
 
 Both ``api/`` (FastAPI) and ``server/`` (raw TCP) must call ONLY these five

@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Pick the k best results with a heap (heapq)."""
 from __future__ import annotations
 

@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Static checks for Dockerfile / docker-compose.yml (Docker itself is not needed)."""
 import re
 import shutil

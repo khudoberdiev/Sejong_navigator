@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """In-memory vector index over the menu items (brute-force cosine similarity).
 
 Item vectors are computed once and cached on disk as

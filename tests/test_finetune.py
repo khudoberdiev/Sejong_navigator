@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """ml/finetune.py without the real model: a tiny PyTorch encoder stands in for e5."""
 import json
 import zlib

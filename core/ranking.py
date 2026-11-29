@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """What kind of menu item is this, and how much should search prefer it?
 
 search() first scores every item by text (hybrid lexical + semantic, core/navigator.py).

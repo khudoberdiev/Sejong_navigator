@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Edit distance, so lexical search still works with typos ("grdaes" -> "grades")."""
 from __future__ import annotations
 

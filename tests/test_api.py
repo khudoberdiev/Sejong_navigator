@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """The FastAPI server must return exactly what core returns."""
 from fastapi.testclient import TestClient
 

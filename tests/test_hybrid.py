@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Hybrid scoring in core.search, with FakeEmbedder (see conftest.py)."""
 import pytest
 

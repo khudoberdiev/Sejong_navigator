@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Answer cards: a short explanation shown above the search results (data/answers.json).
 
 Some questions have no menu item as their answer. "seat reservation": reading-room seats are

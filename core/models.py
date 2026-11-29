@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Data model for one menu item from data/menu_map.json."""
 from __future__ import annotations
 

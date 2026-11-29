@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // Pure helpers shared by background.js, popup.js and content.js.
 // No DOM and no chrome.* APIs in this file, so tests/test_extension_js.py can run it
 // with macOS JavaScriptCore (no browser, no Node needed).

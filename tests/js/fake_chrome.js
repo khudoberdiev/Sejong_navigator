@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // A tiny fake `chrome` for tests/js/context.test.js (see there).
 var FAKE = (function () {
   let gone = false;

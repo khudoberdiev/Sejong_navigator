@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """A tiny, deterministic stand-in for the real model. Used by tests: no download, no torch.
 
 Each text becomes a "bag of character trigrams" hashed into ``dim`` buckets,

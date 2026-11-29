@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Fine-tune the embedding model on (question → menu item) pairs with a contrastive loss.
 
     # synthetic questions generated from names + keywords (today)
@@ -455,8 +454,7 @@ def main(argv=None) -> None:
                                   test_pairs, passages, SEMANTIC_WEIGHT)
         markdown = results_markdown(results, info, SEMANTIC_WEIGHT)
         from eval.run_eval import FINGERPRINT_PREFIX, data_fingerprint  # which data these numbers are for
-        RESULTS_FILE.write_text("<!-- AI-generated — to be rewritten by me -->\n"
-                                f"{FINGERPRINT_PREFIX}{data_fingerprint()} -->\n" + markdown, encoding="utf-8")
+        RESULTS_FILE.write_text(f"{FINGERPRINT_PREFIX}{data_fingerprint()} -->\n" + markdown, encoding="utf-8")
         print(markdown)
         log(f"wrote {RESULTS_FILE} (re-run eval/run_eval.py to refresh eval/results.md)")
 

@@ -1,5 +1,5 @@
 {
- "_comment": "AI-generated — to be rewritten by me. Sejong terms for the pop-up translation (extension/content.js). Hand-written; scripts/build_menu_map.py adds every menu item's name_ko -> name_en (without a note like \"(home)\") from data/raw/*.json and writes extension/data/glossary.json. These entries win over menu names. A space in ko also matches no space or several.",
+ "_comment": "Sejong terms for the pop-up translation (extension/content.js). Hand-written; scripts/build_menu_map.py adds every menu item's name_ko -> name_en (without a note like \"(home)\") from data/raw/*.json and writes extension/data/glossary.json. These entries win over menu names. A space in ko also matches no space or several.",
  "_menu_skip": "Menu names (name_ko) NOT added from data/raw: their English names describe our UI (\"More seat status\", \"My Courses button\") or are too generic for a sentence; the translator handles them in context.",
  "menu_skip": ["더보기", "과거강좌", "좌석배정", "전체메뉴", "퀵링크", "예약현황", "알림", "등록", "메뉴", "서비스", "검색", "수업", "달력", "상담", "바로가기", "요약정보", "이용안내"],
  "terms": [

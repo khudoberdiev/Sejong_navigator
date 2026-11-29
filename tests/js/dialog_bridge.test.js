@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // alert()/confirm() translation, end to end without a browser. tests/test_popup_translation.py
 // glues: this file's PRELUDE part (fakes) + shared.js + context.js + i18n.js + dialog_bridge.js +
 // page_hook.js + this file's TESTS part, and runs it with macOS JavaScriptCore.

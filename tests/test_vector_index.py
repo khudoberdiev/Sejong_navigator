@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """VectorIndex and its disk cache, with FakeEmbedder (no model download)."""
 import dataclasses
 

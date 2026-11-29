@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """core/ranking.py: kinds, unreachable items, priors, and what they do to search.
 
 Search-order tests use the lexical part only (weight 0): FakeEmbedder (conftest.py) is not a

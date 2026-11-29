@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // Side panel (popup.html, in Chrome's side panel): the fallback UI when Settings → Display is
 // "Side panel"; the default is the floating widget on Sejong pages (widget.js).
 //   Search tab: ui.js (the same guide UI as the widget's full view), about the ACTIVE tab.

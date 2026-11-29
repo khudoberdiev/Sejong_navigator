@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Problem G: pop-up translation + the Sejong glossary.
 
 The trigger rules, text extraction, glossary protection (성적 never becomes "sexual") and the
@@ -119,7 +118,6 @@ def test_overlay_is_our_own_dark_box_in_a_closed_shadow_root():
     assert 't("popup_translated_by")' in section and '"×"' in section and 't("close")' in section
     assert "S.placeTranslation(" in section and "innerHTML" not in section
     css = (EXT / "translation.css").read_text(encoding="utf-8")
-    assert css.startswith("/* AI-generated")
     lowered = re.sub(r"/\*.*?\*/", "", css, flags=re.S).lower()  # declarations only, not comments
     for red in ("#c3002f", "red", "#d00", "#f00", "crimson"):
         assert not re.search(rf"(?<![\w-]){re.escape(red)}(?![\w-])", lowered), red

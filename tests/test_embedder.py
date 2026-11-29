@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Embedder logic without loading the real model: a stub replaces SentenceTransformer."""
 import numpy as np
 

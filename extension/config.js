@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // The ONLY place to change which backend the extension talks to.
 //   FastAPI:          .venv/bin/uvicorn api.main:app --reload --port 8000
 //   Your TCP server:  point BACKEND_URL at its port. manifest.json allows any port on 127.0.0.1 / localhost.

@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 import random
 
 from index.topk import top_k

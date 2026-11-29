@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Expected behaviour of core.search / route / suggest on the real menu map.
 
 These run with FakeEmbedder (see conftest.py), so tests about WHICH item is

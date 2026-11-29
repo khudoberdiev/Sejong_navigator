@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Top-1 / top-3 accuracy per language for lexical, semantic and hybrid search.
 
     .venv/bin/python -m eval.run_eval          # writes eval/results.md
@@ -56,7 +55,6 @@ def _pct(hits: int, total: int) -> str:
 
 def main() -> None:
     lines = [
-        "<!-- AI-generated — to be rewritten by me -->",
         "# Search evaluation",
         "",
         f"Model: `{DEFAULT_MODEL}`, {len(QUESTIONS)} questions (eval/questions.py), "

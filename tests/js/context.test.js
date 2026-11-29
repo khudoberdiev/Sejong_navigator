@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // Unit tests for extension/context.js with a fake `chrome` (JavaScriptCore, no browser).
 // tests/test_extension_js.py runs: fake chrome + context.js + this file. Output: "RESULT {...}".
 // The fake: chrome.runtime.id disappears when the "extension is reloaded" (reload()), and then

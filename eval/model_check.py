@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Quick sanity check for an embedding model before it is used for search.
 
 Embeds 5 Uzbek, 5 English and 5 Korean phrasings of "where are my grades?",

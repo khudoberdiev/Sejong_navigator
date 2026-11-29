@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 # Sejong Navigator backend (FastAPI by default; server via docker-compose profile "tcp").
 #   docker compose up --build
 FROM python:3.12-slim

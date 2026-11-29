@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Turns text into vectors with a multilingual sentence-embedding model.
 
 Any object with ``model_name: str`` and

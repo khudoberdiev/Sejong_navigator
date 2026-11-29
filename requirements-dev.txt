@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 -r requirements.txt
 pytest>=8.0
 httpx>=0.27  # used by fastapi.testclient

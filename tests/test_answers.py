@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Answer cards (data/answers.json, core/answers.py, extension/shared.js answerFor).
 
 "seat reservation" has no menu item as its answer: reading-room seats are issued at the

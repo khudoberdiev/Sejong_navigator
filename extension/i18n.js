@@ -1,4 +1,3 @@
-// AI-generated — to be rewritten by me
 // UI text for every part of the extension: side panel, floating widget, pop-up overlay, errors.
 // The text lives ONLY in _locales/<code>/messages.json (Chrome's format). English (_locales/en)
 // is complete and is the manifest's default_locale. Settings → "UI language":

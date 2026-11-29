@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """Multilingual semantic search (Uzbek / English / Korean), CPU only.
 
 Heavy imports (sentence-transformers, torch) must stay inside functions, so

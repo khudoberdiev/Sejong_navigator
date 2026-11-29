@@ -1,4 +1,3 @@
-<!-- AI-generated — to be rewritten by me -->
 ## Fine-tuning
 
 Base `intfloat/multilingual-e5-small` → `models/e5-small-sejong`; synthetic pairs (templates × names/keywords); 1663 training / 118 held-out pairs; 3 epochs, lr 2e-05, temperature 0.05, 83s on cpu. Dropped 3 training questions that were near-copies of eval/questions.py.

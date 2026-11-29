@@ -1,4 +1,3 @@
-# AI-generated — to be rewritten by me
 """The three public functions: search, route, suggest.
 
 Rules every implementation must follow, so both servers return the same output:
