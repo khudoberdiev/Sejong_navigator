@@ -10,6 +10,5 @@ models/
 extension/
 tests/
 eval/
-server/
 scripts/
 *.md

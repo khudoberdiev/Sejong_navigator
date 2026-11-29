@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 
 import core
-from server_ai.protocol import Request, Response, json_response, text_response
+from server.protocol import Request, Response, json_response, text_response
 
 DEFAULT_K = 5
 ALLOWED_ORIGIN = re.compile(r"chrome-extension://.*")

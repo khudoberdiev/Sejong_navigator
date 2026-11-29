@@ -13,8 +13,7 @@ e-Campus, Library). Ask in Uzbek, English or Korean, for example "baholarim qaye
 | `index/`     | Algorithms: trie, edit distance, heap top-k, BFS |
 | `ml/`        | Multilingual embedding search (CPU) + fine-tuning (`ml/finetune.py`) |
 | `api/`       | FastAPI server |
-| `server_ai/` | Raw-TCP HTTP server, standard library only (AI reference version) |
-| `server/`    | Your hand-written raw-TCP server |
+| `server/`    | Raw-TCP HTTP server + UDP stats, standard library only (see "Networking") |
 | `extension/` | Chrome extension (Manifest V3) |
 | `data/`      | `raw/<site>.json`: menus recorded from the live sites; `menu_map.json`: the merged tree (generated, no personal data) |
 | `tests/`     | pytest (+ `tests/js/` run with macOS JavaScriptCore) |
@@ -70,14 +69,14 @@ Run ONE backend from the project root, on **port 8000** (or change `BACKEND_URL`
 
 ```bash
 .venv/bin/uvicorn api.main:app --reload --port 8000     # FastAPI
-.venv/bin/python -m server_ai --port 8000               # raw TCP, same answers
+.venv/bin/python -m server --port 8000                  # raw TCP, same answers
 ```
 
 ## Run with Docker
 
 ```bash
 docker compose up --build                        # FastAPI on http://127.0.0.1:8000
-docker compose --profile tcp up --build          # + server_ai on http://127.0.0.1:8001
+docker compose --profile tcp up --build          # + server/ on http://127.0.0.1:8001
 SEJONG_MODEL=models/e5-small-sejong docker compose up   # serve the fine-tuned model
 ```
 
@@ -85,6 +84,40 @@ SEJONG_MODEL=models/e5-small-sejong docker compose up   # serve the fine-tuned m
 - The first start downloads the model into the `model-cache` volume, so the health check gives it 3 minutes. Later starts take seconds.
 - `data/` and `models/` are mounted read-only. After editing the menu map, restart with `docker compose restart api`.
 - Ports bind to 127.0.0.1 only.
+
+## Networking
+
+`server/` uses only Python's `socket` module, with no web framework.
+
+**TCP: HTTP/1.1 over raw sockets** (`server/server.py`, `server/protocol.py`, `server/app.py`)
+
+- It listens on port 8000 (127.0.0.1 by default) and gives each client its own thread.
+- Keep-alive is on: one connection serves many requests until the client sends `Connection: close`, stays
+  quiet for 15 s, or reaches 1000 requests. A malformed request gets `400` and the connection closes.
+- It parses the request line, headers and percent-encoded query by hand and writes the status line,
+  headers and JSON body back. Its answers are byte-for-byte the same as `api/`'s (`tests/test_server_parity.py`).
+
+```bash
+.venv/bin/python -m server                         # http://127.0.0.1:8000
+.venv/bin/python -m server --port 8000 --quiet     # without the per-request log lines
+curl -i 'http://127.0.0.1:8000/search?q=grades'    # try it
+```
+
+**UDP: stats datagrams** (`server/stats.py`)
+
+- With `--stats HOST:PORT`, the TCP server sends one small JSON datagram after each answered request,
+  e.g. `{"method": "GET", "path": "/search", "status": 200, "ms": 12.3}`.
+- The datagram has only the endpoint path, never the query string, so search text stays on the TCP side.
+- Sending is fire-and-forget: no connection and no retry. If the listener isn't running, the datagram is
+  dropped and the TCP server carries on.
+- The listener prints each datagram with running counts per path and status.
+
+```bash
+.venv/bin/python -m server.stats --port 8125                # terminal 1: the UDP listener
+.venv/bin/python -m server --stats 127.0.0.1:8125           # terminal 2: the TCP server, sending stats
+```
+
+Tests: `tests/test_server_parity.py` (TCP), `tests/test_udp_stats.py` (UDP).
 
 ## Search
 
@@ -223,3 +256,13 @@ Bodies are compact UTF-8 JSON (`content-type: application/json`). Errors are `{"
 - **CORS:** `chrome-extension://…` origins only.
   - Normal responses carry `vary: Origin`, plus `access-control-allow-origin: <origin>` when the origin is allowed.
   - Preflights are answered like Starlette's `CORSMiddleware`: 200 `OK`, or 400 `Disallowed CORS origin/method/headers`.
+
+## How AI was used
+
+- The extension, the search core and the raw-TCP server (`server/`) were written with Claude Code.
+  Every file it wrote starts with "AI-generated — to be rewritten by me".
+- The site menus in `data/raw/` were recorded with Claude in Chrome. It recorded menu structure only
+  (labels, selectors, links), no personal data.
+- I designed the project, wrote the prompts, tested every fix by hand on the live sites and set the
+  privacy rules.
+- Next step: rewriting `server/` by hand.

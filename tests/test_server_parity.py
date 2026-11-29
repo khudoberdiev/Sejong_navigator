@@ -1,8 +1,8 @@
 # AI-generated — to be rewritten by me
-"""api/ (FastAPI) and server_ai/ (raw TCP) must answer every request identically:
+"""api/ (FastAPI) and server/ (raw TCP) must answer every request identically:
 same status, same headers (minus date/server/connection) and the same body BYTES.
 
-To check your own server/ later: start it, then point TCP_TARGET at it (see bottom).
+To check a hand-rewritten server/ later: start it, then point TCP_TARGET at it (see bottom).
 """
 import http.client
 import socket
@@ -13,9 +13,9 @@ from urllib.parse import quote
 import pytest
 from fastapi.testclient import TestClient
 
-import server_ai.server as server_module
+import server.server as server_module
 from api.main import app
-from server_ai import HTTPServer
+from server import HTTPServer
 
 IGNORED_HEADERS = {"date", "server", "connection", "keep-alive"}
 EXT = "chrome-extension://abcdefghijklmnop"

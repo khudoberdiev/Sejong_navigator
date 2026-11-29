@@ -1,7 +1,7 @@
 # AI-generated — to be rewritten by me
 # Runtime (Python 3.11+). Development extras: requirements-dev.txt
 
-# Temporary API server (server_ai/ needs nothing beyond the standard library)
+# Temporary API server (server/ needs nothing beyond the standard library)
 fastapi>=0.110
 uvicorn>=0.29
 

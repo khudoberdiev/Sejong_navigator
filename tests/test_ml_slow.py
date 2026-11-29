@@ -22,7 +22,7 @@ def test_both_servers_match_with_the_real_model():
     from urllib.parse import quote
 
     from tests.test_server_parity import ask_fastapi, ask_tcp
-    from server_ai import HTTPServer
+    from server import HTTPServer
 
     server = HTTPServer("127.0.0.1", 0, log=False)
     server.start_in_thread()

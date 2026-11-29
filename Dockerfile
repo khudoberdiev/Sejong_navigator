@@ -1,5 +1,5 @@
 # AI-generated — to be rewritten by me
-# Sejong Navigator backend (FastAPI by default; server_ai via docker-compose profile "tcp").
+# Sejong Navigator backend (FastAPI by default; server via docker-compose profile "tcp").
 #   docker compose up --build
 FROM python:3.12-slim
 
@@ -21,7 +21,7 @@ COPY core core
 COPY index index
 COPY ml ml
 COPY api api
-COPY server_ai server_ai
+COPY server server
 COPY data data
 COPY docker/start.sh /usr/local/bin/start.sh
 

@@ -20,15 +20,15 @@ def test_copy_sources_exist_and_skip_private_folders():
     for src, _ in re.findall(r"^COPY (\S+) (\S+)$", DOCKERFILE, re.M):
         assert (ROOT / src).exists(), src
     copied = set(_copied_dirs())
-    assert {"core", "index", "ml", "api", "server_ai", "data"} <= copied
-    assert "server" not in copied and "tests" not in copied
+    assert {"core", "index", "ml", "api", "server", "data"} <= copied
+    assert "tests" not in copied
 
 
 def test_image_file_set_is_self_contained(tmp_path):
     """Exactly the folders the image gets must be enough to import both servers."""
     for name in _copied_dirs():
         shutil.copytree(ROOT / name, tmp_path / name, ignore=shutil.ignore_patterns("__pycache__"))
-    code = ("import api.main, server_ai, core; "
+    code = ("import api.main, server, core; "
             "assert core.route('portal.root', 'sjpt.course_evaluation')[-1]['id'] == 'sjpt.course_evaluation'; print('ok')")
     proc = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True,
                           env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(tmp_path)}, timeout=120)
@@ -44,9 +44,9 @@ def test_start_script_warms_up_then_runs_uvicorn():
 def test_compose_services_and_local_only_ports():
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     services = compose["services"]
-    assert set(services) == {"api", "server_ai"}  # no translation service: pop-ups are translated in Chrome
+    assert set(services) == {"api", "server"}  # no translation service: pop-ups are translated in Chrome
     assert services["api"]["ports"] == ["127.0.0.1:8000:8000"]   # same URL as config.js
-    assert services["server_ai"]["profiles"] == ["tcp"]
+    assert services["server"]["profiles"] == ["tcp"]
     for service in services.values():
         for port in service["ports"]:
             assert port.startswith("127.0.0.1:"), port
@@ -56,5 +56,5 @@ def test_compose_services_and_local_only_ports():
 
 def test_dockerignore_keeps_secrets_and_venv_out():
     ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8").split()
-    for entry in (".venv/", ".env", ".git/", "models/", "server/"):
+    for entry in (".venv/", ".env", ".git/", "models/"):
         assert entry in ignored

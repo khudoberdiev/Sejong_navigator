@@ -4,7 +4,7 @@
 Run it from the project root:
     .venv/bin/uvicorn api.main:app --reload --port 8000
 
-The HTTP contract is in README.md. server_ai/ (and later server/) must give
+The HTTP contract is in README.md. server/ (raw TCP) must give
 byte-identical responses; tests/test_server_parity.py checks that.
 
 Parameters are read as plain strings and checked here, not by FastAPI's
