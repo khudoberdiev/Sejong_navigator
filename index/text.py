@@ -56,8 +56,13 @@ def decompose_hangul(text: str) -> str:
     return "".join(out)
 
 
+def clean(text: str) -> str:
+    """Steps 1-3 of normalize(), without splitting Hangul: readable text, word for word the same
+    as normalize(text). "Where are my 성적?" -> "where are my 성적". Used to show a corrected query."""
+    text = unicodedata.normalize("NFC", text).casefold().translate(_APOSTROPHES)
+    return " ".join(_NON_WORD.sub(" ", text).split())
+
+
 def normalize(text: str) -> str:
     """Return the canonical form used for every comparison (see the module docstring)."""
-    text = unicodedata.normalize("NFC", text).casefold().translate(_APOSTROPHES)
-    text = _NON_WORD.sub(" ", text).strip()
-    return decompose_hangul(text)
+    return decompose_hangul(clean(text))

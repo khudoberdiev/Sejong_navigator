@@ -71,6 +71,12 @@ def search(q: str | None = None, k: str | None = None):
     return _call(lambda: core.search(_required("q", q), _parse_k(k)))
 
 
+@app.get("/did_you_mean")
+def did_you_mean(q: str | None = None):
+    # "Did you mean …?" under the search box: {"did_you_mean": corrected query or null}
+    return _call(lambda: {"did_you_mean": core.did_you_mean(_required("q", q))})
+
+
 @app.get("/route")
 def route(from_id: str | None = Query(None, alias="from"), to_id: str | None = Query(None, alias="to")):
     return _call(lambda: core.route(_required("from", from_id), _required("to", to_id)))

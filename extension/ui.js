@@ -25,6 +25,8 @@
 // dates from the SJPT academic calendar (backend GET /calendar, with the user's local date):
 // up to 3 rows, a note, "Show me where" (the 학사일정 page) and the page the dates are about.
 // Menu results stay below both cards.
+// "Did you mean …?": for a query with a typo ("gardes"), the backend's correction (GET
+// /did_you_mean) shows above the results; clicking it searches for the corrected text.
 (function (root) {
   "use strict";
 
@@ -56,7 +58,7 @@
     // ---- model: survives a rebuild (UI language change)
     // path: the full route from the backend (from portal.root); shown and started trimmed to the
     // tab's site. notice: "You are already in the Library" + the better result it offers.
-    const model = { query: "", results: null, chosen: -1, searching: false, path: [], targetId: null, error: "", notice: null, answer: null, calendar: null };
+    const model = { query: "", results: null, chosen: -1, searching: false, path: [], targetId: null, error: "", notice: null, answer: null, calendar: null, didYouMean: null };
     const settings = { keepEnglish: true, translatePopups: true, display: "widget", uiLanguage: "auto" };
     let languages = [];
     let parts = null;
@@ -76,6 +78,7 @@
       q.value = model.query;
       const suggestions = el("ul", { class: "suggestions", hidden: true });
       const results = el("ol", { class: "results" });
+      const didYouMean = el("p", { class: "did-you-mean", hidden: true });
       const crumbs = el("ol", { class: "crumbs" });
       const start = el("button", { class: "primary", text: t("show_me") });
       const open = el("button", { hidden: true });
@@ -120,12 +123,13 @@
         displayHint,
         select("uiLanguage", [["auto", t("ui_language_auto")], ...languages.map((l) => [l.code, l.name])], t("setting_ui_language")));
 
-      container.replaceChildren(error, el("div", { class: "search-box" }, q, suggestions), calendar, answer, results, notice, route, settingsBox);
-      parts = { q, suggestions, results, route, crumbs, start, open, stop, dates, status, error, notice, noticeText, noticeButton, answer, answerText, answerButtons,
+      container.replaceChildren(error, el("div", { class: "search-box" }, q, suggestions), didYouMean, calendar, answer, results, notice, route, settingsBox);
+      parts = { q, suggestions, results, didYouMean, route, crumbs, start, open, stop, dates, status, error, notice, noticeText, noticeButton, answer, answerText, answerButtons,
         calendar, calendarNote, calendarRows, calendarButtons };
       wire();
       renderCalendar();
       renderAnswer();
+      renderDidYouMean();
       renderResults();
       renderNotice();
       renderGuide();
@@ -214,10 +218,13 @@
       model.results = null;
       model.answer = null;
       model.calendar = null;
+      model.didYouMean = null;
       parts.route.hidden = true;
       renderCalendar();
       renderAnswer();
+      renderDidYouMean();
       renderResults();
+      const correction = adapter.send({ type: "api:didYouMean", query: text }).catch(() => null);
       const answer = adapter.send({ type: "ui:answer", query: text }).catch(() => null);
       const calendar = adapter.send({ type: "api:calendar", query: text, today: S.localISODate(new Date()) }).catch(() => null);
       try {
@@ -230,13 +237,30 @@
       }
       model.answer = await answer;
       model.calendar = await calendar;
+      model.didYouMean = await correction;
       model.searching = false;
       if (destroyed) return;
       renderCalendar();
       renderAnswer();
+      renderDidYouMean();
       renderResults();
       // Show the path of the best result right away, unless a card answers first.
       if (model.results.length && !model.answer && !model.calendar) choose(0);
+    }
+
+    // "Did you mean grades?": the corrected text is a link; a click searches for it.
+    function renderDidYouMean() {
+      const fix = model.didYouMean;
+      parts.didYouMean.hidden = !fix;
+      if (!fix) return parts.didYouMean.replaceChildren();
+      const link = el("button", { class: "link", text: fix });
+      link.addEventListener("click", () => {
+        parts.q.value = fix;
+        hideSuggestions();
+        runSearch(fix);
+      });
+      const [before, after] = t("did_you_mean", ["\u0000"]).split("\u0000");
+      parts.didYouMean.replaceChildren(before || "", link, after || "");
     }
 
     // The calendar card: dates as text only (titles from the calendar, formats from messages.json).

@@ -64,6 +64,12 @@ CASES = [
     ("GET", "/search", None),                                # 400 missing q
     ("GET", "/search?q=", None),                             # 400 empty
     ("GET", "/search?q=%3F%21", None),                       # 400 only punctuation
+    ("GET", "/did_you_mean?q=gardes", None),                 # {"did_you_mean": "grades"}
+    ("GET", "/did_you_mean?q=" + q("성젹"), None),           # Korean typo: 성적
+    ("GET", "/did_you_mean?q=grades", None),                 # exact match: null
+    ("GET", "/did_you_mean?q=xqzvbnmw", None),               # nonsense: null
+    ("GET", "/did_you_mean", None),                          # 400 missing q
+    ("GET", "/did_you_mean?q=%3F%21", None),                 # 400 only punctuation
     ("GET", "/route?from=portal.root&to=sjpt.current_semester_grades", None),
     ("GET", "/route?from=ecampus.my_courses&to=sjpt.course_evaluation", None),
     ("GET", "/route?from=portal.root&to=nope", None),        # 404

@@ -1,8 +1,8 @@
-"""Routing, CORS and the six endpoints. Calls ONLY core/
+"""Routing, CORS and the seven endpoints. Calls ONLY core/
 
 Every rule here copies what api/ (FastAPI + Starlette CORSMiddleware) does, so
 both servers are interchangeable for the extension:
-  * GET /health /search /route /suggest /calendar /upcoming -> JSON
+  * GET /health /search /route /suggest /calendar /upcoming /did_you_mean -> JSON
   * known path, other method (also HEAD and non-CORS OPTIONS) -> 405 + "allow: GET"
   * unknown path -> 404 {"detail":"Not Found"}
   * "/health/" -> 307 redirect to "/health" (Starlette's redirect_slashes)
@@ -47,6 +47,8 @@ def _parse_k(query: dict[str, str]) -> int:
 ENDPOINTS = {
     "/health": lambda q: {"status": "ok"},
     "/search": lambda q: core.search(_required(q, "q"), _parse_k(q)),
+    # "Did you mean …?" under the search box: {"did_you_mean": corrected query or null}
+    "/did_you_mean": lambda q: {"did_you_mean": core.did_you_mean(_required(q, "q"))},
     "/route": lambda q: core.route(_required(q, "from"), _required(q, "to")),
     "/suggest": lambda q: core.suggest(q.get("prefix", "")),
     # topic (an in-page hint's "See dates"): an exact lookup; else q, a free-text question

@@ -125,6 +125,18 @@ def _remove(q: str, words) -> str:
     return " ".join(q.split())
 
 
+def question_words() -> frozenset[str]:
+    """Every word list in the rules: date, filler, semester, break and concept words. They are
+    real words of a calendar question ("when", "qachon", "qishki"), so navigator.did_you_mean()
+    knows them and never "corrects" them."""
+    rules = load_rules()
+    words = [*rules["date_words"], *rules["drop_words"], *rules["semester_filler"], *FILLER,
+             *rules["breaks"]["words"], *rules["breaks"]["not_with"]]
+    words += [w for group in rules["semester_words"].values() for w in group]
+    words += [w for concept in rules["concepts"] for w in concept["words"]]
+    return frozenset(words)
+
+
 def semesters_in(q: str) -> list[str]:
     """Semester keys ("1학기", "2학기", "여름학기", "겨울학기") the normalized question names."""
     return [key for key, words in load_rules()["semester_words"].items() if any(_has(q, w) for w in words)]

@@ -56,5 +56,14 @@
   "deadline_open_calendar": {
     "message": "이 일정의 학사일정 카드 열기",
     "description": "Deadline badge button (tooltip, screen readers)."
+  },
+  "did_you_mean": {
+    "message": "$word$을(를) 찾으셨나요?",
+    "description": "Above the search results when the query has a typo. $word$ is the corrected query, shown as a link that searches for it.",
+    "placeholders": {
+      "word": {
+        "content": "$1"
+      }
+    }
   }
 }

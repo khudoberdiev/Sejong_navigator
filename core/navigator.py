@@ -1,4 +1,4 @@
-"""The three public functions: search, route, suggest.
+"""The public functions: search, route, suggest, did_you_mean.
 
 Rules every implementation must follow, so both servers return the same output:
   * Return only plain JSON-serialisable values (str, int, float, list, dict, None).
@@ -25,9 +25,9 @@ from pathlib import Path
 from core import ranking
 from core.data import load_menu_items
 from core.models import MenuItem
-from index.edit_distance import similarity
+from index.edit_distance import levenshtein, similarity
 from index.graph import bfs_path, build_graph
-from index.text import normalize
+from index.text import clean, normalize
 from index.topk import top_k
 from index.trie import Trie
 from ml.embedder import Embedder
@@ -38,6 +38,7 @@ MAX_K = 50             # search() returns at most this many results
 MIN_SIMILARITY = 0.6   # fuzzy matches below this count as no match
 MIN_EXACT_LEN = 2      # shorter normalized terms are ignored for exact matching
 MIN_FUZZY_LEN = 3      # shorter normalized terms are never matched fuzzily
+MIN_CORRECT_LEN = 5    # did_you_mean() leaves shorter words alone ("show", "the"; "성적" is 6 jamo)
 MIN_PINNED_SCORE = 0.0001  # the calendar card's page, pinned first, when no other result matched
 SEMANTIC_WEIGHT = float(os.environ.get("SEJONG_SEMANTIC_WEIGHT", "0.5"))
 DEFAULT_CACHE_DIR = Path(os.environ.get(
@@ -98,6 +99,34 @@ def _vector_index() -> VectorIndex:
     return index
 
 
+@lru_cache(maxsize=1)
+def _vocabulary() -> tuple[frozenset[str], dict[str, str], dict[int, list[str]]]:
+    """What did_you_mean() compares against, built once:
+      * every whole normalized term (menu names + keywords, calendar titles + keywords), to spot
+        an exact match;
+      * {normalized word: readable word} for every word of those terms and of the calendar's
+        question words ("when", "qachon", "qishki", "언제": data/calendar_rules.json), so a
+        correctly typed question word is never "corrected". The first spelling seen is kept;
+      * the same words grouped by length, so a typo is only compared with words of a similar length.
+    """
+    from core import calendar  # here, not at the top: core.calendar imports this module
+    texts = [t for item, _ in _search_terms() for t in item.search_terms()]
+    texts += [t for row in calendar.load_rows() for t in row.terms()]
+    question_words = calendar.question_words()
+    terms: set[str] = set()
+    readable: dict[str, str] = {}
+    for text in [*texts, *question_words]:
+        shown = clean(text)
+        if text not in question_words:
+            terms.add(normalize(text))
+        for word in shown.split():
+            readable.setdefault(normalize(word), word)
+    by_length: dict[int, list[str]] = {}
+    for word in sorted(readable):
+        by_length.setdefault(len(word), []).append(word)
+    return frozenset(terms), readable, by_length
+
+
 # Other modules' caches that depend on the embedder or the data (core/calendar.py adds its own).
 _extra_caches: list = []
 
@@ -124,7 +153,7 @@ def use_embedder(embedder, cache_dir: Path | None = None) -> None:
 
 def reset_caches() -> None:
     """Forget the loaded menu map and every index built from it."""
-    for cached in (load_menu_items, _graph, _info, _trie, _search_terms, _vector_index, *_extra_caches):
+    for cached in (load_menu_items, _graph, _info, _trie, _search_terms, _vocabulary, _vector_index, *_extra_caches):
         cached.cache_clear()
 
 
@@ -290,6 +319,82 @@ def _demote_for_breaks(finals: dict[str, float], normalized_query: str) -> dict[
     items = load_menu_items()
     hit = lambda item_id: any(w in items[item_id].name_ko for w in rule["name_words"])
     return {i: (round(s * rule["factor"], 4) if hit(i) else s) for i, s in finals.items()}
+
+
+def _max_typos(length: int) -> int:
+    """How many edits a word of this (normalized) length may be off and still be corrected:
+    1 up to 5 characters, 2 up to 9, then 3. That is at most about a third of the word, so
+    "gardes" -> "grades" (2 of 6) is fixed but a different word of the same length is not."""
+    if length <= 5:
+        return 1
+    return 2 if length <= 9 else 3
+
+
+def _closest_word(word: str) -> str | None:
+    """The known word nearest to ``word`` by edit distance, if it is within _max_typos(len(word)).
+
+    Only words whose length differs by at most the allowed number of edits are compared: the
+    distance is never smaller than the length difference, so the others cannot qualify.
+    Ties: the smaller distance wins, then the word whose length is closer, then alphabetical,
+    so the answer never changes between runs.
+    Time O(W * L^2) in the worst case, W = candidate words, L = word length.
+    """
+    _, _, by_length = _vocabulary()
+    limit = _max_typos(len(word))
+    best: tuple[int, int, str] | None = None
+    for length in range(len(word) - limit, len(word) + limit + 1):
+        for candidate in by_length.get(length, ()):
+            distance = levenshtein(word, candidate)
+            if distance > limit:
+                continue
+            rank = (distance, abs(length - len(word)), candidate)
+            if best is None or rank < best:
+                best = rank
+    return best[2] if best else None
+
+
+def did_you_mean(query: str) -> str | None:
+    """A corrected query when the user probably made a typo: "gardes" -> "grades",
+    "my gardes" -> "my grades", "성젹" -> "성적". None when there is nothing to correct.
+
+    How it works:
+      1. The whole normalized query is a menu name or keyword: an exact match, None.
+      2. Each word of the query that is NOT a known word (any word of any name or keyword)
+         and has at least MIN_CORRECT_LEN characters is replaced by the closest known word
+         (_closest_word), compared with index/edit_distance.levenshtein. Korean is compared
+         as jamo (index/text.py), so one wrong vowel in a syllable is one edit.
+      3. Nothing replaced: None. Otherwise the query with the replaced words, in readable form.
+
+    Threshold (_max_typos): 1 edit for words up to 5 characters, 2 up to 9, 3 beyond. A real
+    typo is one or two key mistakes; allowing more turns short words into unrelated words.
+    Words under MIN_CORRECT_LEN (5) characters are never changed for the same reason: one edit
+    is too much of a 4-letter word ("show" would become "how").
+
+    Time O(T * W * L^2): T query words, W known words of a similar length, L word length.
+    With about 1,600 known words this takes a few milliseconds.
+
+    Raises:
+        ValueError: if the query is empty after normalizing.
+    """
+    q = normalize(query)
+    if not q:
+        raise ValueError("query must not be empty")
+    terms, readable, _ = _vocabulary()
+    if q in terms:
+        return None
+    shown_words = clean(query).split()
+    out, changed = [], False
+    for word, shown in zip(q.split(), shown_words):
+        if word in readable or len(word) < MIN_CORRECT_LEN or word.isdigit():
+            out.append(shown)
+            continue
+        fix = _closest_word(word)
+        if fix is None:
+            out.append(shown)
+        else:
+            out.append(readable[fix])
+            changed = True
+    return " ".join(out) if changed else None
 
 
 def route(from_id: str, to_id: str) -> list[dict]:

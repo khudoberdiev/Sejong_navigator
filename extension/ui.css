@@ -106,3 +106,11 @@ button.danger { color: var(--accent); }
 .calendar li.past .cal-dates { color: var(--muted); font-weight: 400; }
 .calendar .cal-mark { font-weight: 400; color: var(--muted); }
 .calendar .cal-source { font-size: 11px; margin: 4px 0 0; }
+
+/* "Did you mean …?" above the results (ui.js renderDidYouMean) */
+.did-you-mean { margin: 0 0 8px; }
+.did-you-mean button.link {
+  padding: 0; border: 0; background: none; color: var(--accent);
+  font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.did-you-mean button.link:hover { background: none; }
