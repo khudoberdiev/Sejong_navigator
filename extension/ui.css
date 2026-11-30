@@ -114,3 +114,7 @@ button.danger { color: var(--accent); }
   font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
 }
 .did-you-mean button.link:hover { background: none; }
+
+/* Recent pages under an empty search box (ui.js renderRecent) */
+.recent { margin: 0 0 8px; }
+.recent h3 { margin: 0 0 4px; font-size: 13px; }

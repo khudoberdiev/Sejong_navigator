@@ -1,4 +1,4 @@
-// Service worker. Five jobs:
+// Service worker. Its jobs:
 //   1. The only code that talks to the backend (BACKEND_URL in config.js).
 //   2. Keeps the menu recorder's data in chrome.storage.local and merges what content scripts send.
 //   3. Runs the on-page guide: keeps the active guide in chrome.storage.session, asks every
@@ -8,7 +8,9 @@
 //   5. Serves the pop-up translation's glossary (extension/data/glossary.json). Pop-up TEXT never
 //      comes here: content.js translates it in the page's frame, on this computer.
 //   6. Serves the UI: the floating widget's state, styles and messages; Display setting.
+//   7. Keeps the "Recent" list: the last 5 pages a guide reached (lru.js), id + name only.
 importScripts("config.js", "shared.js", "context.js", "i18n.js");
+importScripts("lru.js"); // the "Recent" list (job 7)
 
 const { BACKEND_URL } = self.SEJONG_CONFIG;
 const S = self.SejongShared;
@@ -359,8 +361,30 @@ async function endGuide(outcome, opts = {}) {
       await chrome.storage.session.set({ [EXTRA]: extra });
       scheduleExtra(extra.tabId);
     }
+    if (outcome === "finished") await rememberRecent({ id: before.targetId, name: target.name_ko || S.englishName(target) || target.id });
   }
   return true;
+}
+
+// ---- "Recent": the last pages a guide reached (lru.js). Only the menu item's id and name are
+// stored, in chrome.storage.local: never page content, never anything personal.
+
+let recentQueue = Promise.resolve(); // one write at a time, so two finishes never overwrite each other
+function rememberRecent(item) {
+  const L = self.SejongLRU;
+  recentQueue = recentQueue.then(async () => {
+    const stored = (await chrome.storage.local.get(L.RECENT_KEY))[L.RECENT_KEY];
+    await chrome.storage.local.set({ [L.RECENT_KEY]: L.addRecent(stored, item) });
+  }).catch(() => {});
+  return recentQueue;
+}
+
+// → the full menu items (from the bundled menu map), most recent first; ids no longer in the map are skipped.
+async function recentItems() {
+  const L = self.SejongLRU;
+  const stored = (await chrome.storage.local.get(L.RECENT_KEY))[L.RECENT_KEY];
+  const items = new Map((await menuItems()).map((i) => [i.id, i]));
+  return L.LRUCache.fromArray(L.RECENT_CAPACITY, stored).toArray().map((e) => items.get(e.key)).filter(Boolean);
 }
 
 // ---- the optional extra step: a hint's button (data/hints.json target_selector)
@@ -548,6 +572,7 @@ const HANDLERS = {
   "api:didYouMean": async (m) => (await apiGet("/did_you_mean", { q: m.query })).did_you_mean, // a string or null
   "api:route": (m) => apiGet("/route", { from: m.from, to: m.to }), // → full items, in click order
   "ui:answer": (m) => answerCard(String(m.query || "")),
+  "ui:recent": () => recentItems(), // the "Recent" list under an empty search box
   "api:calendar": (m) => calendarCard(String(m.query || ""), m.today),
   "api:calendarTopic": (m) => calendarCard({ topic: m.topic }, m.today), // a hint's "See dates"
   "api:upcoming": (m) => upcomingEvents(m.today), // the widget's deadline badge

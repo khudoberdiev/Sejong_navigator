@@ -65,5 +65,9 @@
         "content": "$1"
       }
     }
+  },
+  "recent_title": {
+    "message": "최근 본 페이지",
+    "description": "Heading of the last pages the guide reached, shown while the search box is empty."
   }
 }
