@@ -25,6 +25,8 @@
 // dates from the SJPT academic calendar (backend GET /calendar, with the user's local date):
 // up to 3 rows, a note, "Show me where" (the 학사일정 page) and the page the dates are about.
 // Menu results stay below both cards.
+// Recent: while the search box is empty, the last 5 pages a guide reached (background.js keeps
+// them with lru.js: id + name only). One click shows that page's click path again.
 // "Did you mean …?": for a query with a typo ("gardes"), the backend's correction (GET
 // /did_you_mean) shows above the results; clicking it searches for the corrected text.
 (function (root) {
@@ -58,7 +60,7 @@
     // ---- model: survives a rebuild (UI language change)
     // path: the full route from the backend (from portal.root); shown and started trimmed to the
     // tab's site. notice: "You are already in the Library" + the better result it offers.
-    const model = { query: "", results: null, chosen: -1, searching: false, path: [], targetId: null, error: "", notice: null, answer: null, calendar: null, didYouMean: null };
+    const model = { query: "", results: null, chosen: -1, searching: false, path: [], targetId: null, error: "", notice: null, answer: null, calendar: null, didYouMean: null, recent: [] };
     const settings = { keepEnglish: true, translatePopups: true, display: "widget", uiLanguage: "auto" };
     let languages = [];
     let parts = null;
@@ -79,6 +81,9 @@
       const suggestions = el("ul", { class: "suggestions", hidden: true });
       const results = el("ol", { class: "results" });
       const didYouMean = el("p", { class: "did-you-mean", hidden: true });
+      const recentList = el("ol", { class: "results recent-list" });
+      const recent = el("section", { class: "recent", hidden: true, "aria-label": t("recent_title") },
+        el("h3", { text: t("recent_title") }), recentList);
       const crumbs = el("ol", { class: "crumbs" });
       const start = el("button", { class: "primary", text: t("show_me") });
       const open = el("button", { hidden: true });
@@ -123,13 +128,14 @@
         displayHint,
         select("uiLanguage", [["auto", t("ui_language_auto")], ...languages.map((l) => [l.code, l.name])], t("setting_ui_language")));
 
-      container.replaceChildren(error, el("div", { class: "search-box" }, q, suggestions), didYouMean, calendar, answer, results, notice, route, settingsBox);
-      parts = { q, suggestions, results, didYouMean, route, crumbs, start, open, stop, dates, status, error, notice, noticeText, noticeButton, answer, answerText, answerButtons,
+      container.replaceChildren(error, el("div", { class: "search-box" }, q, suggestions), recent, didYouMean, calendar, answer, results, notice, route, settingsBox);
+      parts = { q, suggestions, results, didYouMean, recent, recentList, route, crumbs, start, open, stop, dates, status, error, notice, noticeText, noticeButton, answer, answerText, answerButtons,
         calendar, calendarNote, calendarRows, calendarButtons };
       wire();
       renderCalendar();
       renderAnswer();
       renderDidYouMean();
+      renderRecent();
       renderResults();
       renderNotice();
       renderGuide();
@@ -170,6 +176,7 @@
       const { q } = parts;
       q.addEventListener("input", () => {
         model.query = q.value;
+        renderRecent();
         clearTimeout(suggestTimer);
         suggestTimer = setTimeout(updateSuggestions, 150);
       });
@@ -220,6 +227,7 @@
       model.calendar = null;
       model.didYouMean = null;
       parts.route.hidden = true;
+      renderRecent();
       renderCalendar();
       renderAnswer();
       renderDidYouMean();
@@ -246,6 +254,27 @@
       renderResults();
       // Show the path of the best result right away, unless a card answers first.
       if (model.results.length && !model.answer && !model.calendar) choose(0);
+    }
+
+    // Recent pages: only while the search box is empty (and no search is running).
+    async function loadRecent() {
+      try { model.recent = await adapter.send({ type: "ui:recent" }); } catch (e) { model.recent = []; }
+      if (!destroyed && parts) renderRecent();
+    }
+
+    function renderRecent() {
+      const show = !parts.q.value.trim() && !model.searching && model.recent.length > 0;
+      parts.recent.hidden = !show;
+      if (!show) return;
+      parts.recentList.replaceChildren(...model.recent.map((item) => {
+        const english = S.englishName(item);
+        const li = el("li", {},
+          el("div", { class: "ko", text: item.name_ko || english }),
+          english && item.name_ko ? el("div", { text: english }) : null,
+          el("div", { class: "meta" }, el("span", { class: "site", text: S.siteName(item.site, t) })));
+        li.addEventListener("click", () => showItem(item));
+        return li;
+      }));
     }
 
     // "Did you mean grades?": the corrected text is a link; a click searches for it.
@@ -456,6 +485,7 @@
 
     const onSettings = (changes, area) => {
       if (area !== "local" || destroyed) return;
+      if (changes.recentPages) loadRecent();
       let rebuild = false;
       for (const key of Object.keys(settings)) {
         if (changes[key] && key !== "uiLanguage") { settings[key] = changes[key].newValue; rebuild = true; }
@@ -476,6 +506,7 @@
     })();
 
     build();
+    loadRecent();
     adapter.send({ type: "api:health" }).catch((e) => !destroyed && showError(e));
 
     return {

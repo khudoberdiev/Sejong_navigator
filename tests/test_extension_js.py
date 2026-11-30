@@ -329,6 +329,27 @@ def test_context_guard_survives_an_extension_reload(tmp_path):
     assert result["failures"] == [] and result["passed"] == 4, result
 
 
+@needs_jsc
+def test_lru_cache(tmp_path):
+    script = tmp_path / "lru.js"
+    script.write_text((EXT / "lru.js").read_text(encoding="utf-8") + "\n"
+                      + (ROOT / "tests" / "js" / "lru.test.js").read_text(encoding="utf-8"), encoding="utf-8")
+    proc = subprocess.run([str(JSC), str(script)], capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    result = json.loads(next(line for line in proc.stdout.splitlines() if line.startswith("RESULT "))[7:])
+    assert result["failures"] == [] and result["passed"] == 10, result
+
+
+def test_recent_pages_store_only_id_and_name():
+    # privacy: the Recent list keeps a menu item's id and name, in chrome.storage.local only
+    bg = (EXT / "background.js").read_text(encoding="utf-8")
+    assert 'importScripts("lru.js")' in bg
+    assert "rememberRecent({ id: before.targetId, name: target.name_ko" in bg
+    lru = (EXT / "lru.js").read_text(encoding="utf-8")
+    assert "cache.put(item.id, String(item.name" in lru
+    assert "chrome.storage.sync" not in bg + lru and "fetch(" not in lru
+
+
 def test_content_scripts_never_call_chrome_directly():
     # Only context.js touches chrome.runtime / chrome.storage; a direct call in an orphaned
     # content script throws "Extension context invalidated" (widget.js:124 did).

@@ -45,6 +45,10 @@
   "no_match": {
     "message": "No match."
   },
+  "recent_title": {
+    "message": "Recent",
+    "description": "Heading of the last pages the guide reached, shown while the search box is empty."
+  },
   "did_you_mean": {
     "message": "Did you mean $word$?",
     "description": "Above the search results when the query has a typo. $word$ is the corrected query, shown as a link that searches for it.",
