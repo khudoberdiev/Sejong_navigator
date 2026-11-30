@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 import core
 
 DEFAULT_K = 5
+DEFAULT_UPCOMING = 3
 
 app = FastAPI(title="Sejong Navigator (temporary API)")
 app.add_middleware(
@@ -33,13 +34,17 @@ def _required(name: str, value: str | None) -> str:
     return value
 
 
-def _parse_k(raw: str | None) -> int:
+def _parse_int(name: str, raw: str | None, default: int) -> int:
     if raw is None:
-        return DEFAULT_K
+        return default
     try:
         return int(raw)
     except ValueError:
-        raise ValueError("k must be an integer") from None
+        raise ValueError(f"{name} must be an integer") from None
+
+
+def _parse_k(raw: str | None) -> int:
+    return _parse_int("k", raw, DEFAULT_K)
 
 
 def _call(fn) -> JSONResponse:
@@ -77,6 +82,12 @@ def calendar(q: str | None = None, today: str | None = None, topic: str | None =
     if topic is not None:
         return _call(lambda: core.calendar_topic(topic, today))
     return _call(lambda: core.calendar_answer(_required("q", q), today))
+
+
+@app.get("/upcoming")
+def upcoming(today: str | None = None, n: str | None = None):
+    # the widget's deadline badge: only the user's local date is sent, nothing personal
+    return _call(lambda: core.calendar_upcoming(today, _parse_int("n", n, DEFAULT_UPCOMING)))
 
 
 @app.get("/suggest")

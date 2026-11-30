@@ -14,6 +14,9 @@
 //     the widget moves to another corner while they would overlap (S.placeWidget).
 //   * renders guide state only (background.js is the single writer of chrome.storage.session)
 //     and sends messages. It never reads page content.
+//   * deadline badge (compact and full views): the next academic-calendar dates from the backend
+//     (GET /upcoming, only today's date is sent), e.g. "Course registration: in 1 day". A click
+//     opens the full view with that date's calendar card.
 (function (root) {
   "use strict";
 
@@ -65,7 +68,10 @@
     const compactStatus = UI.el("p", { class: "muted status", "aria-live": "polite", hidden: true });
     const compact = UI.el("div", { class: "sn-compact" }, compactCrumbs, compactStatus, compactEmpty, UI.el("div", { class: "row" }, compactStop, compactDates));
     const full = UI.el("div", { class: "sn-full" });
-    const card = UI.el("div", { class: "sn-card" }, head, compact, full);
+    const deadlineHeading = UI.el("p", { class: "sn-deadline-heading" });
+    const deadlineList = UI.el("ul", { class: "sn-deadline-list" });
+    const deadlines = UI.el("section", { class: "sn-deadlines", hidden: true }, deadlineHeading, deadlineList);
+    const card = UI.el("div", { class: "sn-card" }, head, deadlines, compact, full);
     const box = UI.el("div", { class: "sn-widget" }, pill, closePill, card);
     shadow.append(style, box);
     document.documentElement.append(host);
@@ -102,6 +108,8 @@
         button.title = t("close");
         button.setAttribute("aria-label", t("close"));
       }
+      deadlineHeading.textContent = t("deadline_heading");
+      renderDeadlines();
       compactStop.textContent = t("stop");
       compactDates.textContent = t("hint_see_dates");
       compactEmpty.textContent = t("no_guide_running");
@@ -142,6 +150,33 @@
       setMode("expand");
       ui.showCalendarTopic(topic);
     });
+
+    // ---------------------------------------------------------------- deadline badge
+
+    let deadlineEvents = [];
+    async function loadDeadlines() {
+      try {
+        deadlineEvents = await send({ type: "api:upcoming", today: S.localISODate(new Date()) });
+      } catch (e) {
+        deadlineEvents = []; // backend down: no badge, the search view shows the error
+      }
+      if (!destroyed) renderDeadlines();
+    }
+
+    function renderDeadlines() {
+      deadlines.hidden = !deadlineEvents.length;
+      deadlineList.replaceChildren(...deadlineEvents.map((event) => {
+        const badge = S.deadlineBadge(event, t);
+        const button = UI.el("button", { class: "sn-deadline", title: badge.ko, "aria-label": t("deadline_open_calendar") + ": " + badge.title },
+          t("deadline_item", [badge.title, badge.when]));
+        button.addEventListener("click", () => {
+          setMode("expand");
+          if (event.related_hint) ui.showCalendarTopic(event.related_hint);
+        });
+        return UI.el("li", {}, button);
+      }));
+      place();
+    }
 
     // ---------------------------------------------------------------- mode and position
 
@@ -239,6 +274,7 @@
       setMode(stored.widgetMode || S.DEFAULT_WIDGET_MODE, false);
       await renderCompact();
       setImportant(host, { visibility: "visible" });
+      loadDeadlines();
     })();
     applyText();
 

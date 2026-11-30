@@ -1312,5 +1312,23 @@ test("overlay texts come from messages.json", () => {
   ok(T("popup_key_terms") && T("popup_gloss_only") && T("popup_overlay_label") && T("translating"));
 });
 
+// ------------------------------------------------------------------ deadline badge
+
+test("deadlineBadge: before the start, on the start day, and while a period runs", () => {
+  const ev = (start, end) => ({ title_en: "Course registration", title_ko: "수강신청", days_to_start: start, days_to_end: end });
+  eq(S.deadlineBadge(ev(3, 5), T), { title: "Course registration", ko: "수강신청", when: "in 3 days" });
+  eq(S.deadlineBadge(ev(1, 3), T).when, "tomorrow");
+  eq(S.deadlineBadge(ev(0, 2), T).when, "today");
+  eq(S.deadlineBadge(ev(0, 0), T).when, "today");          // a one-day event, today
+  eq(S.deadlineBadge(ev(-3, 4), T).when, "ends in 4 days");
+  eq(S.deadlineBadge(ev(-3, 1), T).when, "ends tomorrow");
+  eq(S.deadlineBadge(ev(-3, 0), T).when, "ends today");
+  eq(T("deadline_item", ["Course registration", "in 3 days"]), "Course registration: in 3 days");
+});
+
+test("deadlineBadge: Korean title only", () => {
+  eq(S.deadlineBadge({ title_ko: "종강일", days_to_start: 21, days_to_end: 21 }, T), { title: "종강일", ko: "종강일", when: "in 21 days" });
+});
+
 print("RESULT " + JSON.stringify({ passed, failures }));
 print("EXPORT " + JSON.stringify(exported));

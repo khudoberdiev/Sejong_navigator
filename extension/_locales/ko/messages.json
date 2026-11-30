@@ -1,0 +1,60 @@
+{
+  "language_name": {
+    "message": "한국어",
+    "description": "This language's own name, shown in Settings → UI language."
+  },
+  "deadline_heading": {
+    "message": "다가오는 일정",
+    "description": "Widget: heading of the next academic-calendar dates (deadline badge)."
+  },
+  "deadline_item": {
+    "message": "$title$: $when$",
+    "description": "Widget deadline badge: one event and when it is, e.g. “Course registration: in 3 days”.",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      },
+      "when": {
+        "content": "$2"
+      }
+    }
+  },
+  "deadline_in_days": {
+    "message": "$count$일 후",
+    "description": "Deadline badge: the event starts in 2 or more days.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "deadline_tomorrow": {
+    "message": "내일",
+    "description": "Deadline badge: the event starts tomorrow."
+  },
+  "deadline_today": {
+    "message": "오늘",
+    "description": "Deadline badge: the event starts today."
+  },
+  "deadline_ends_today": {
+    "message": "오늘 마감",
+    "description": "Deadline badge: a period that is going on ends today."
+  },
+  "deadline_ends_tomorrow": {
+    "message": "내일 마감",
+    "description": "Deadline badge: a period that is going on ends tomorrow."
+  },
+  "deadline_ends_in_days": {
+    "message": "$count$일 후 마감",
+    "description": "Deadline badge: a period that is going on ends in 2 or more days.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "deadline_open_calendar": {
+    "message": "이 일정의 학사일정 카드 열기",
+    "description": "Deadline badge button (tooltip, screen readers)."
+  }
+}

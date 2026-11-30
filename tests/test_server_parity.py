@@ -81,6 +81,12 @@ CASES = [
     ("GET", "/calendar?topic=grades&today=2026-11-21", None),
     ("GET", "/calendar?topic=no+such+topic&today=2026-11-21", None),        # unknown topic: null
     ("GET", "/calendar?topic=grades&today=21.11.2026", None),              # bad date: 400
+    ("GET", "/upcoming?today=2026-11-30", None),                         # deadline badge: 3 events
+    ("GET", "/upcoming?today=2026-11-30&n=5", None),
+    ("GET", "/upcoming?today=2027-12-31", None),                         # nothing left: events []
+    ("GET", "/upcoming?today=2026-11-30&n=0", None),                     # 400
+    ("GET", "/upcoming?today=2026-11-30&n=abc", None),                   # 400
+    ("GET", "/upcoming?today=30.11.2026", None),                         # bad date: 400
     ("GET", "/suggest?prefix=%FF%FE", None),                 # invalid UTF-8 -> U+FFFD
     ("GET", "/s%65arch?q=grades", None),                     # percent-encoded path
     ("GET", "/nope", None),                                  # 404

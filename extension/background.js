@@ -93,6 +93,15 @@ async function calendarCard(query, today) {
   });
 }
 
+// The widget's deadline badge (backend GET /upcoming: core/calendar.py upcoming): the next 3
+// academic-calendar events that have not ended. Only the user's local date is sent: nothing personal.
+async function upcomingEvents(today) {
+  const params = { n: "3" };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(today || ""))) params.today = today;
+  const answer = await apiGet("/upcoming", params);
+  return (answer && answer.events) || [];
+}
+
 // ------------------------------------------------------------------ 2. recorder
 
 // Every change goes through this queue, so clicks arriving from several frames
@@ -540,6 +549,7 @@ const HANDLERS = {
   "ui:answer": (m) => answerCard(String(m.query || "")),
   "api:calendar": (m) => calendarCard(String(m.query || ""), m.today),
   "api:calendarTopic": (m) => calendarCard({ topic: m.topic }, m.today), // a hint's "See dates"
+  "api:upcoming": (m) => upcomingEvents(m.today), // the widget's deadline badge
 
   "rec:state": async () => recorderState(await withStore((s) => s), await isRecording()),
   "rec:setRecording": async (m) => {

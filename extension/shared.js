@@ -839,6 +839,24 @@
     return { ko: row.title_ko || "", en: row.title_en || "", dates: calendarDates(row, t), mark };
   }
 
+  // ------------------------------------------------------------------ deadline badge (widget)
+
+  // One event from GET /upcoming (core/calendar.py upcoming) as badge text:
+  //   { title: "Course registration period (all years)", ko: "[학생]수강신청기간(전체학년)",
+  //     when: "in 3 days" | "tomorrow" | "today" | "ends tomorrow" | "ends in 4 days" | "ends today" }
+  // Not started yet: when it starts. Started: when it ends (days_to_end 0 = the last day).
+  function deadlineBadge(event, t) {
+    const start = event.days_to_start, end = event.days_to_end;
+    let when;
+    if (start > 1) when = t("deadline_in_days", [start]);
+    else if (start === 1) when = t("deadline_tomorrow");
+    else if (start === 0 || end < 0) when = t("deadline_today");
+    else if (end === 0) when = t("deadline_ends_today");
+    else if (end === 1) when = t("deadline_ends_tomorrow");
+    else when = t("deadline_ends_in_days", [end]);
+    return { title: event.title_en || event.title_ko || "", ko: event.title_ko || "", when };
+  }
+
   // ------------------------------------------------------------------ sites in the guide
 
   // A site's name for users (never the internal code). inSentence: the form that follows
@@ -1317,7 +1335,7 @@
     ARROW_SIZE, ARROW_MARGIN, ARROW_LABEL, MIN_SHOWN, offscreenArrow, arrowBox, visibleArea, nodeIsWholeLabel,
     widgetWanted, toolbarAction,
     answerTokens, triggerMatches, answerFor, hintFor, extraStepItem, hintCalendarTopic, finishedMessage,
-    localISODate, dateParts, calendarDates, calendarRow,
+    localISODate, dateParts, calendarDates, calendarRow, deadlineBadge,
     FRAME_PAD, FRAME_BORDER, frameGeometry, contentScriptMissing, judgeVisibility, planGuide,
     newGuide, isGuide, pickStep, advanceGuide, korOnlyStep, guideStatus,
     formatMessage, makeTranslator, nameOf, bothNames, crumbsModel, guideMessage, idleMessage,

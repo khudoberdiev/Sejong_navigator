@@ -1,8 +1,8 @@
-"""Routing, CORS and the five endpoints. Calls ONLY core/
+"""Routing, CORS and the six endpoints. Calls ONLY core/
 
 Every rule here copies what api/ (FastAPI + Starlette CORSMiddleware) does, so
 both servers are interchangeable for the extension:
-  * GET /health /search /route /suggest /calendar -> JSON
+  * GET /health /search /route /suggest /calendar /upcoming -> JSON
   * known path, other method (also HEAD and non-CORS OPTIONS) -> 405 + "allow: GET"
   * unknown path -> 404 {"detail":"Not Found"}
   * "/health/" -> 307 redirect to "/health" (Starlette's redirect_slashes)
@@ -17,6 +17,7 @@ import core
 from server.protocol import Request, Response, json_response, text_response
 
 DEFAULT_K = 5
+DEFAULT_UPCOMING = 3
 ALLOWED_ORIGIN = re.compile(r"chrome-extension://.*")
 SAFELISTED_HEADERS = ["Accept", "Accept-Language", "Content-Language", "Content-Type"]
 PREFLIGHT_VARY = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network"
@@ -30,13 +31,17 @@ def _required(query: dict[str, str], name: str) -> str:
     return query[name]
 
 
-def _parse_k(query: dict[str, str]) -> int:
-    if "k" not in query:
-        return DEFAULT_K
+def _parse_int(query: dict[str, str], name: str, default: int) -> int:
+    if name not in query:
+        return default
     try:
-        return int(query["k"])
+        return int(query[name])
     except ValueError:
-        raise ValueError("k must be an integer") from None
+        raise ValueError(f"{name} must be an integer") from None
+
+
+def _parse_k(query: dict[str, str]) -> int:
+    return _parse_int(query, "k", DEFAULT_K)
 
 
 ENDPOINTS = {
@@ -47,6 +52,8 @@ ENDPOINTS = {
     # topic (an in-page hint's "See dates"): an exact lookup; else q, a free-text question
     "/calendar": lambda q: (core.calendar_topic(q["topic"], q.get("today")) if "topic" in q
                             else core.calendar_answer(_required(q, "q"), q.get("today"))),
+    # the widget's deadline badge: only the user's local date is sent, nothing personal
+    "/upcoming": lambda q: core.calendar_upcoming(q.get("today"), _parse_int(q, "n", DEFAULT_UPCOMING)),
 }
 
 

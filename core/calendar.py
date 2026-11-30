@@ -26,6 +26,9 @@ which menu page belongs to a row) are in data/calendar_rules.json.
    marked "past". At most max_rows (3).
 4. Buttons: the SJPT 학사일정 page (calendar_item), and the page the first row is about
    (hint_items[related_hint]) when there is one. Item ids only; the extension has the items.
+
+upcoming(today, n) is the widget's deadline badge: no question, just the next n dates that
+matter (important rows + upcoming_topics), picked with the hand-written MinHeap (index/heap.py).
 """
 from __future__ import annotations
 
@@ -38,6 +41,7 @@ from pathlib import Path
 from typing import Optional
 
 from core import navigator
+from index.heap import MinHeap
 from index.text import normalize
 from ml.vector_index import VectorIndex
 
@@ -345,3 +349,64 @@ def answer(question: str, today: Optional[str] = None, weight: Optional[float] =
     if page:
         buttons.append({"label": "calendar_show_page", "item": page})
     return {"rows": [_row_dict(row, status, ids) for row, status, ids in picked], "note": note, "buttons": buttons, "today": today}
+
+
+# ---------------------------------------------------------------- deadline badge
+
+MAX_UPCOMING = 10  # upcoming() returns at most this many rows
+
+
+def _counts_as_deadline(row: Row, topics: frozenset[str]) -> bool:
+    """A row for the badge: marked important, or about a topic in upcoming_topics. Open-ended rows
+    (an end date of 9999-..., e.g. "print your tuition certificate") never end, so never count."""
+    if row.end.startswith(OPEN_ENDED):
+        return False
+    return row.important or row.related_hint in topics
+
+
+def upcoming(today: Optional[str] = None, n: int = 3) -> dict:
+    """The next n calendar events that have not ended yet, by start date. For the widget's badge
+    ("Course registration: in 1 day"). The extension sends only the user's local date.
+
+    How it works:
+      1. Keep the rows that count (_counts_as_deadline) and have not ended: end >= today. O(m).
+      2. Merge rows with the same dates and title apart from the group (merge_same_dates), so
+         수강신청기간(전체학년) and (타교생) are ONE event. O(m).
+      3. Push every event into a MinHeap keyed by (start date, id), then pop n times. The heap
+         always gives the earliest start next, and the id breaks ties so the order never changes.
+         Pushes O(m log m), pops O(n log m); memory O(m). m = rows (150 now).
+         ISO dates ("2026-12-01") sort as strings in date order, so the key needs no parsing.
+    An event that already started (start <= today <= end) is "current" and comes first, since
+    its start is earliest; days_to_end then says how long is left.
+
+    Args:
+        today: The user's local date, "YYYY-MM-DD". Default: the server's date.
+        n: How many events, 1 <= n <= MAX_UPCOMING (10). Fewer if fewer remain.
+
+    Returns:
+        {"today": the date used,
+         "events": [{...the same fields as an answer() row..., "days_to_start": int (<= 0 once
+                     started), "days_to_end": int (0 = ends today)}]}
+
+    Raises:
+        ValueError: if today is not a YYYY-MM-DD date, or n is outside 1..MAX_UPCOMING.
+    """
+    if not 1 <= n <= MAX_UPCOMING:
+        raise ValueError(f"n must be between 1 and {MAX_UPCOMING}")
+    today = _check_today(today)
+    topics = frozenset(load_rules()["upcoming_topics"])
+    live = [(1.0, row) for row in load_rows() if _counts_as_deadline(row, topics) and row.end >= today]
+
+    heap: MinHeap[tuple[Row, list[str]]] = MinHeap(key=lambda entry: (entry[0].start, entry[0].id))
+    for _, row, merged_ids in merge_same_dates(live):
+        heap.push((row, merged_ids))
+
+    day = date.fromisoformat(today)
+    events = []
+    while heap and len(events) < n:
+        row, merged_ids = heap.pop()
+        event = _row_dict(row, _status(row, today), merged_ids)
+        event["days_to_start"] = (date.fromisoformat(row.start) - day).days
+        event["days_to_end"] = (date.fromisoformat(row.end) - day).days
+        events.append(event)
+    return {"today": today, "events": events}
