@@ -2,7 +2,7 @@
 
 Find any page on Sejong University's websites and get guided there step by step.
 
-[![Demo video](https://img.youtube.com/vi/MhEP9fym-Kw/0.jpg)](https://www.youtube.com/watch?v=MhEP9fym-Kw)
+[![Demo video](https://img.youtube.com/vi/wBWSML-q1mA/0.jpg)](https://www.youtube.com/watch?v=wBWSML-q1mA)
 
 ## What it is
 
