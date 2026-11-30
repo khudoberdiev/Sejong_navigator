@@ -1330,5 +1330,10 @@ test("deadlineBadge: Korean title only", () => {
   eq(S.deadlineBadge({ title_ko: "종강일", days_to_start: 21, days_to_end: 21 }, T), { title: "종강일", ko: "종강일", when: "in 21 days" });
 });
 
+test("did_you_mean: the corrected word sits between the two halves (ui.js renders it as a link)", () => {
+  eq(T("did_you_mean", ["grades"]), "Did you mean grades?");
+  eq(T("did_you_mean", ["\u0000"]).split("\u0000"), ["Did you mean ", "?"]);
+});
+
 print("RESULT " + JSON.stringify({ passed, failures }));
 print("EXPORT " + JSON.stringify(exported));

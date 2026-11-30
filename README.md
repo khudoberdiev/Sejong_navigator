@@ -13,7 +13,7 @@ academic calendar.
 
 ## Features
 
-- **Search in English or Korean:** "where are my grades?" or "성적 조회".
+- **Search in English or Korean:** "where are my grades?" or "성적 조회". Synonyms count too ("GPA", "marks", "kontrakt"), and a typo gets a "Did you mean …?" link.
 - **Step-by-step highlights across sites:** each menu item is outlined in turn, even when the route moves from the Portal into SJPT, e-Campus or the Library.
 - **Upcoming deadlines:** the widget shows the next important dates right away ("Course registration: in 1 day").
 - **Academic calendar answers:** "when is course registration?" returns the dates, and whether that period is current, upcoming or past.
@@ -56,6 +56,7 @@ The backend is an HTTP/1.1 server written directly on raw TCP sockets, using onl
 | `GET /search?q=<text>` | The best-matching menu pages: keyword search combined with a multilingual embedding model |
 | `GET /route?from=<id>&to=<id>` | The menu items to click, in order |
 | `GET /suggest?prefix=<text>` | Autocomplete suggestions |
+| `GET /did_you_mean?q=<text>` | `{"did_you_mean": "<corrected query>"}` for a typo, or `null` |
 | `GET /calendar?q=<text>` | An academic-calendar answer card, or `null` |
 | `GET /upcoming?today=<date>&n=<1-10>` | The next academic-calendar dates, for the widget's deadline badge |
 

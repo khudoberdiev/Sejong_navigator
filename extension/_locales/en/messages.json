@@ -45,6 +45,15 @@
   "no_match": {
     "message": "No match."
   },
+  "did_you_mean": {
+    "message": "Did you mean $word$?",
+    "description": "Above the search results when the query has a typo. $word$ is the corrected query, shown as a link that searches for it.",
+    "placeholders": {
+      "word": {
+        "content": "$1"
+      }
+    }
+  },
   "score": {
     "message": "score $score$",
     "description": "Search result relevance, e.g. 'score 0.91'.",

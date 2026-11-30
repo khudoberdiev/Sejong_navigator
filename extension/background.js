@@ -545,6 +545,7 @@ const HANDLERS = {
   "api:health": () => apiGet("/health", {}),
   "api:search": (m) => apiGet("/search", { q: m.query, k: m.k || self.SEJONG_CONFIG.SEARCH_K }),
   "api:suggest": (m) => apiGet("/suggest", { prefix: m.prefix }),
+  "api:didYouMean": async (m) => (await apiGet("/did_you_mean", { q: m.query })).did_you_mean, // a string or null
   "api:route": (m) => apiGet("/route", { from: m.from, to: m.to }), // → full items, in click order
   "ui:answer": (m) => answerCard(String(m.query || "")),
   "api:calendar": (m) => calendarCard(String(m.query || ""), m.today),
