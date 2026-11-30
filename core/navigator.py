@@ -27,6 +27,7 @@ from core.data import load_menu_items
 from core.models import MenuItem
 from index.edit_distance import levenshtein, similarity
 from index.graph import bfs_path, build_graph
+from index.synonyms import SynonymGraph, load_groups
 from index.text import clean, normalize
 from index.topk import top_k
 from index.trie import Trie
@@ -36,6 +37,7 @@ from ml.vector_index import VectorIndex
 SUGGEST_LIMIT = 10
 MAX_K = 50             # search() returns at most this many results
 MIN_SIMILARITY = 0.6   # fuzzy matches below this count as no match
+SYNONYM_FACTOR = 0.9   # a synonym's match counts × 0.9 per BFS step (data/synonyms.json)
 MIN_EXACT_LEN = 2      # shorter normalized terms are ignored for exact matching
 MIN_FUZZY_LEN = 3      # shorter normalized terms are never matched fuzzily
 MIN_CORRECT_LEN = 5    # did_you_mean() leaves shorter words alone ("show", "the"; "성적" is 6 jamo)
@@ -93,6 +95,28 @@ def _search_terms() -> list[tuple[MenuItem, list[str]]]:
 
 
 @lru_cache(maxsize=1)
+def _synonyms() -> SynonymGraph:
+    return SynonymGraph(load_groups())
+
+
+@lru_cache(maxsize=1)
+def _items_with_word() -> dict[str, list[str]]:
+    """{synonym word: [ids of items with a name or keyword containing it as whole words]}.
+
+    Lets _synonym_scores() rescore only the items a synonym can match, not all of them.
+    Built once: O(V × T), V = synonym words, T = all item terms.
+    """
+    graph = _synonyms()
+    index: dict[str, list[str]] = {}
+    for item, terms in _search_terms():
+        padded = [f" {t} " for t in terms]
+        for word in graph.terms_in(" ".join(terms)):
+            if any(f" {word} " in p for p in padded):
+                index.setdefault(word, []).append(item.id)
+    return index
+
+
+@lru_cache(maxsize=1)
 def _vector_index() -> VectorIndex:
     index = VectorIndex(embedder(), cache_dir=_cache_dir)
     index.build(sorted(load_menu_items().values(), key=lambda i: i.id))
@@ -102,8 +126,8 @@ def _vector_index() -> VectorIndex:
 @lru_cache(maxsize=1)
 def _vocabulary() -> tuple[frozenset[str], dict[str, str], dict[int, list[str]]]:
     """What did_you_mean() compares against, built once:
-      * every whole normalized term (menu names + keywords, calendar titles + keywords), to spot
-        an exact match;
+      * every whole normalized term (menu names + keywords, calendar titles + keywords, the
+        words in data/synonyms.json), to spot an exact match;
       * {normalized word: readable word} for every word of those terms and of the calendar's
         question words ("when", "qachon", "qishki", "언제": data/calendar_rules.json), so a
         correctly typed question word is never "corrected". The first spelling seen is kept;
@@ -112,6 +136,7 @@ def _vocabulary() -> tuple[frozenset[str], dict[str, str], dict[int, list[str]]]
     from core import calendar  # here, not at the top: core.calendar imports this module
     texts = [t for item, _ in _search_terms() for t in item.search_terms()]
     texts += [t for row in calendar.load_rows() for t in row.terms()]
+    texts += [w for group in load_groups() for w in group]  # synonyms find pages too ("marks", "webmail")
     question_words = calendar.question_words()
     terms: set[str] = set()
     readable: dict[str, str] = {}
@@ -153,7 +178,8 @@ def use_embedder(embedder, cache_dir: Path | None = None) -> None:
 
 def reset_caches() -> None:
     """Forget the loaded menu map and every index built from it."""
-    for cached in (load_menu_items, _graph, _info, _trie, _search_terms, _vocabulary, _vector_index, *_extra_caches):
+    for cached in (load_menu_items, _graph, _info, _trie, _search_terms, _vocabulary, _synonyms, _items_with_word,
+                   _vector_index, *_extra_caches):
         cached.cache_clear()
 
 
@@ -204,6 +230,47 @@ def _lexical_scores(normalized_query: str) -> dict[str, float]:
     }
 
 
+def _exact_score(term: str, query: str) -> float:
+    """The exact part of _term_score: the term in the query at a word boundary, len(term) / len(query)."""
+    if len(term) >= MIN_EXACT_LEN and (" " + term) in (" " + query):
+        return min(1.0, len(term) / len(query))
+    return 0.0
+
+
+def _synonym_scores(normalized_query: str) -> dict[str, float]:
+    """{item_id: score} from synonyms of the query's words: "gpa" also finds items about "grades".
+
+    For each synonym-graph word in the query (index/synonyms.py, whole words), BFS gives every
+    connected word and its distance d. An item term that contains a synonym is translated back
+    into the user's word ("tuition bill" -> "kontrakt bill" for the query "kontrakt bill") and
+    scored against the ORIGINAL query like an exact match in normal search (_exact_score, or the
+    query inside the term), × SYNONYM_FACTOR ** d (0.9 for a direct synonym, 0.81 for a synonym
+    of a synonym). No fuzzy matching here: a translated term is already a guess, and a fuzzy
+    match on top of it ("baholarim tarixi" ~ "baholarim qayerda") would be a guess of a guess. Translating the item term, not the query,
+    keeps the "how much of the query does this explain" ratio about the user's own word, so a
+    short synonym ("gpa") counts as much as the long word it stands for ("baholarim").
+    Only items that contain the synonym are looked at (_items_with_word), so this stays fast.
+    """
+    graph = _synonyms()
+    by_word = _items_with_word()
+    terms_of = {item.id: terms for item, terms in _search_terms()}
+    best: dict[str, float] = {}
+    for word in graph.terms_in(normalized_query):
+        for synonym, steps in graph.expand_with_steps(word)[1:]:  # [0] is the word itself
+            factor = SYNONYM_FACTOR ** steps
+            for item_id in by_word.get(synonym, ()):
+                for term in terms_of[item_id]:
+                    padded = f" {term} "
+                    if f" {synonym} " not in padded:
+                        continue
+                    translated = padded.replace(f" {synonym} ", f" {word} ", 1).strip()
+                    score = factor * max(_exact_score(translated, normalized_query),
+                                         contained_score(normalized_query, translated))
+                    if score > best.get(item_id, 0.0):
+                        best[item_id] = score
+    return best
+
+
 def _semantic_scores(query: str) -> dict[str, float]:
     """{item_id: cosine similarity}, min-max scaled to [0, 1] within this query.
 
@@ -231,7 +298,8 @@ def search(query: str, k: int) -> list[dict]:
 
     Hybrid search:
       final = w × semantic + (1 − w) × lexical,   w = SEMANTIC_WEIGHT (default 0.5)
-      * lexical: edit-distance matching against names and keywords (_term_score)
+      * lexical: edit-distance matching against names and keywords (_term_score), or against a
+        synonym of a query word, × 0.9 per BFS step (_synonym_scores, data/synonyms.json)
       * semantic: embedding cosine, min-max scaled per query (_semantic_scores)
     When the academic-calendar card answers the question, its page comes first
     (_calendar_page_first). Then core/ranking.py turns word matches into intent (see its docstring):
@@ -267,6 +335,9 @@ def search_with_weight(query: str, k: int, weight: float) -> list[dict]:
         raise ValueError("query must not be empty")
 
     lexical = _lexical_scores(q)
+    for item_id, score in _synonym_scores(q).items():  # a synonym counts only where it scores higher
+        if score > lexical[item_id]:
+            lexical[item_id] = score
     semantic = _semantic_scores(query.strip()) if weight > 0 else {}
 
     text_scores = []

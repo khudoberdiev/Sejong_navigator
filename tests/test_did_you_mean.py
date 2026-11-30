@@ -62,3 +62,9 @@ def test_empty_query_is_an_error():
 
 def test_is_deterministic_and_exported():
     assert core.did_you_mean("gardes") == did_you_mean("gardes") == "grades"
+
+
+@pytest.mark.parametrize("synonym", ["webmail", "dining hall", "marks", "kontrakt"])
+def test_synonym_words_are_known_words(synonym):
+    # data/synonyms.json words find pages through the synonym graph: never "correct" them
+    assert did_you_mean(synonym) is None
