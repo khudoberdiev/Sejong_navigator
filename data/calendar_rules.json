@@ -188,6 +188,18 @@
   "course opening request": "sjpt.seasonal_semester_course_request"
  },
  "max_rows": 3,
+ "_upcoming_comment": "The widget's deadline badge (core/calendar.py upcoming(); GET /upcoming): rows marked important, plus rows about these topics (things a student must do on time). Open-ended rows never count.",
+ "upcoming_topics": [
+  "course registration",
+  "add/drop",
+  "course withdrawal",
+  "course pre-registration (wishlist)",
+  "tuition bill",
+  "tuition installment",
+  "leave of absence",
+  "return from leave",
+  "grades"
+ ],
  "min_lexical": 0.3,
  "strong_lexical": 0.8,
  "keep_within": 0.8,

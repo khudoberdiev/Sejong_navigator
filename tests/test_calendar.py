@@ -195,3 +195,63 @@ def test_no_card_no_change():
         assert cal.answer(question, weight=0.0) is None
         ids = [r["id"] for r in navigator.search_with_weight(question, 5, 0.0)]
         assert "sjpt.academic_schedule_inquiry" not in ids[:1], question
+
+
+# ---------------------------------------------------------------- deadline badge: upcoming()
+
+
+def upcoming_ids(today, n=3):
+    return [e["id"] for e in cal.upcoming(today, n)["events"]]
+
+
+def test_upcoming_is_ordered_by_start_date():
+    events = cal.upcoming("2026-11-30", 10)["events"]
+    starts = [e["start"] for e in events]
+    assert starts == sorted(starts) and len(events) == 10
+    assert upcoming_ids("2026-11-30") == ["cal.2026_2.tuition_bill_inst4", "cal.2026_2.instruction_90days",
+                                          "cal.2026_winter.course_reg_all"]
+
+
+def test_upcoming_skips_past_events():
+    for event in cal.upcoming("2026-11-30", 10)["events"]:
+        assert event["end"] >= "2026-11-30" and event["status"] != "past"
+    assert "cal.2026_2.classes_start" not in upcoming_ids("2026-11-30", 10)  # 2026-09-01: long over
+
+
+def test_upcoming_with_n_larger_than_the_events_left():
+    events = cal.upcoming("2027-05-20", 10)["events"]
+    assert 0 < len(events) < 10
+    assert cal.upcoming("2027-12-31", 10)["events"] == []
+
+
+def test_upcoming_event_happening_today():
+    today = cal.upcoming("2026-11-30")["events"]
+    one_day = next(e for e in today if e["id"] == "cal.2026_2.instruction_90days")
+    assert (one_day["status"], one_day["days_to_start"], one_day["days_to_end"]) == ("current", 0, 0)
+    started = today[0]  # tuition bill: started 3 days ago, ends in 4
+    assert (started["status"], started["days_to_start"], started["days_to_end"]) == ("current", -3, 4)
+    tomorrow = today[2]
+    assert (tomorrow["title_en"].startswith("Course registration"), tomorrow["days_to_start"]) == (True, 1)
+
+
+def test_upcoming_merges_groups_with_the_same_dates():
+    reg = next(e for e in cal.upcoming("2026-11-30")["events"] if e["id"] == "cal.2026_winter.course_reg_all")
+    assert reg["merged_ids"] == ["cal.2026_winter.course_reg_visiting"]
+
+
+def test_upcoming_never_shows_open_ended_rows():
+    for event in cal.upcoming("2026-01-01", 10)["events"]:
+        assert not event["open_ended"]
+
+
+def test_upcoming_checks_its_arguments():
+    for n in (0, -1, cal.MAX_UPCOMING + 1):
+        with pytest.raises(ValueError):
+            cal.upcoming("2026-11-30", n)
+    with pytest.raises(ValueError):
+        cal.upcoming("30.11.2026")
+    assert cal.upcoming(None)["today"]  # default: the server's date
+
+
+def test_upcoming_is_exported_from_core():
+    assert core.calendar_upcoming("2026-11-30") == cal.upcoming("2026-11-30")

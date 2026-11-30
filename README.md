@@ -15,6 +15,7 @@ academic calendar.
 
 - **Search in English or Korean:** "where are my grades?" or "성적 조회".
 - **Step-by-step highlights across sites:** each menu item is outlined in turn, even when the route moves from the Portal into SJPT, e-Campus or the Library.
+- **Upcoming deadlines:** the widget shows the next important dates right away ("Course registration: in 1 day").
 - **Academic calendar answers:** "when is course registration?" returns the dates, and whether that period is current, upcoming or past.
 - **Study room booking guide:** for the library's study rooms, cinema rooms and S-Lounge.
 - **Pop-up translation:** the sites' Korean alerts and pop-ups are shown in English, using a Sejong glossary so terms like 수강신청 always come out the same.
@@ -56,6 +57,7 @@ The backend is an HTTP/1.1 server written directly on raw TCP sockets, using onl
 | `GET /route?from=<id>&to=<id>` | The menu items to click, in order |
 | `GET /suggest?prefix=<text>` | Autocomplete suggestions |
 | `GET /calendar?q=<text>` | An academic-calendar answer card, or `null` |
+| `GET /upcoming?today=<date>&n=<1-10>` | The next academic-calendar dates, for the widget's deadline badge |
 
 The extension uses the route to highlight each menu item on the live page, waits for your click, and moves on
 to the next step.
