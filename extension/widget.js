@@ -88,6 +88,7 @@
     let target = null;   // the highlight frame's box, or null
     let dragging = null;
     let destroyed = false;
+    let openDeadline = null; // the "Coming up" item whose calendar card is open: { id, topic }
 
     const tabIdPromise = send({ type: "ui:tabId" }).catch(() => undefined);
     const adapter = {
@@ -97,6 +98,12 @@
       site: async () => site || null,
       openUrl: (url) => send({ type: "tab:open", url }),
       onGuideStarted: () => setMode("compact"),
+      // The card closed (typing, a search, the item clicked again) or shows something else: no highlight.
+      onCalendarChange: (topic) => {
+        if (!openDeadline || topic === openDeadline.topic) return;
+        openDeadline = null;
+        renderDeadlines();
+      },
     };
     const ui = UI.mount(full, adapter);
 
@@ -192,11 +199,22 @@
       renderDeadlineHeader();
       deadlineList.replaceChildren(...deadlineEvents.map((event) => {
         const badge = S.deadlineBadge(event, t);
-        const button = UI.el("button", { class: "sn-deadline", title: badge.ko, "aria-label": t("deadline_open_calendar") + ": " + badge.title },
+        const topic = event.related_hint || null;
+        const button = UI.el("button", { class: "sn-deadline", title: badge.ko, "aria-label": t("deadline_open_calendar") + ": " + badge.title,
+          "aria-expanded": topic ? String(!!openDeadline && openDeadline.id === event.id) : null },
           t("deadline_item", [badge.title, badge.when]));
+        // Click: open its card; again: close it; another item: switch to that one.
         button.addEventListener("click", () => {
-          setMode("expand");
-          if (event.related_hint) ui.showCalendarTopic(event.related_hint);
+          const next = S.toggleDeadline(openDeadline ? openDeadline.id : null, topic ? event.id : null);
+          if (next.action === "none") { setMode("expand"); return; } // no calendar topic: as before
+          openDeadline = next.open === null ? null : { id: next.open, topic };
+          if (next.action === "close") {
+            ui.closeCalendar();
+          } else {
+            setMode("expand");
+            ui.showCalendarTopic(topic);
+          }
+          renderDeadlines();
         });
         return UI.el("li", {}, button);
       }));

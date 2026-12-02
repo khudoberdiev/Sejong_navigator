@@ -341,17 +341,18 @@ def test_lru_cache(tmp_path):
 
 
 @needs_jsc
-def test_upcoming_section_toggle_and_collapsed_summary(tmp_path):
+def test_upcoming_section_item_toggle_and_semester_label(tmp_path):
     script = tmp_path / "upcoming.js"
     script.write_text((ROOT / "tests" / "js" / "fake_chrome.js").read_text(encoding="utf-8") + "\n"
                       + (EXT / "context.js").read_text(encoding="utf-8") + "\n"
                       + (EXT / "shared.js").read_text(encoding="utf-8") + "\n"
                       + "const EN_MESSAGES = " + MESSAGES.read_text(encoding="utf-8") + ";\n"
+                      + "const KO_MESSAGES = " + (EXT / "_locales" / "ko" / "messages.json").read_text(encoding="utf-8") + ";\n"
                       + (ROOT / "tests" / "js" / "upcoming.test.js").read_text(encoding="utf-8"), encoding="utf-8")
     proc = subprocess.run([str(JSC), str(script)], capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     result = json.loads(next(line for line in proc.stdout.splitlines() if line.startswith("RESULT "))[7:])
-    assert result["failures"] == [] and result["passed"] == 6, result
+    assert result["failures"] == [] and result["passed"] == 11, result
 
 
 def test_upcoming_section_is_a_real_toggle_with_reduced_motion():

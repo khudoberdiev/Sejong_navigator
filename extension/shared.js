@@ -833,10 +833,29 @@
     return row.time ? t("calendar_with_time", [text, row.time]) : text;
   }
 
-  // One card row: { ko, en, dates, mark: "(past)" / "(now)" / "" }
+  // A row's "semester" field ("2026/겨울학기") for the UI: "Winter 2026" in English, "2026 겨울학기"
+  // in Korean (the names and order come from messages.json). "" when it is missing or unknown.
+  function semesterName(semester, t) {
+    const m = /^(\d{4})\/(.+)$/.exec(String(semester || ""));
+    if (!m) return "";
+    let term;
+    switch (m[2]) {
+      case "1학기": term = t("semester_spring"); break;
+      case "여름학기": term = t("semester_summer"); break;
+      case "2학기": term = t("semester_fall"); break;
+      case "겨울학기": term = t("semester_winter"); break;
+      default: return "";
+    }
+    return t("calendar_semester", [term, m[1]]);
+  }
+
+  // One card row: { ko, en, dates, mark: "(past)" / "(now)" / "" }. The dates start with the
+  // semester: "Winter 2026 · 8 Dec – 9 Dec 2026, 10:00–16:59" (the "Coming up" items do not).
   function calendarRow(row, t) {
     const mark = row.status === "past" ? t("calendar_past") : row.status === "current" ? t("calendar_now") : "";
-    return { ko: row.title_ko || "", en: row.title_en || "", dates: calendarDates(row, t), mark };
+    const dates = calendarDates(row, t);
+    const semester = semesterName(row.semester, t);
+    return { ko: row.title_ko || "", en: row.title_en || "", dates: semester && dates ? t("calendar_semester_dates", [semester, dates]) : dates, mark };
   }
 
   // ------------------------------------------------------------------ deadline badge (widget)
@@ -855,6 +874,15 @@
     else if (end === 1) when = t("deadline_ends_tomorrow");
     else when = t("deadline_ends_in_days", [end]);
     return { title: event.title_en || event.title_ko || "", ko: event.title_ko || "", when };
+  }
+
+  // A click on a "Coming up" item (id: the event's id, null when it has no calendar topic):
+  //   nothing open → "open" it; the open one → "close" the card; another one → "switch" to it.
+  // → { open: the id now open or null, action: "open" | "close" | "switch" | "none" }
+  function toggleDeadline(openId, clickedId) {
+    if (clickedId === null || clickedId === undefined) return { open: openId, action: "none" };
+    if (clickedId === openId) return { open: null, action: "close" };
+    return { open: clickedId, action: openId === null || openId === undefined ? "open" : "switch" };
   }
 
   // The "Coming up" section folds. chrome.storage.local[UPCOMING_COLLAPSED_KEY] keeps the
@@ -1362,7 +1390,7 @@
     ARROW_SIZE, ARROW_MARGIN, ARROW_LABEL, MIN_SHOWN, offscreenArrow, arrowBox, visibleArea, nodeIsWholeLabel,
     widgetWanted, toolbarAction,
     answerTokens, triggerMatches, answerFor, hintFor, extraStepItem, hintCalendarTopic, finishedMessage,
-    localISODate, dateParts, calendarDates, calendarRow, deadlineBadge,
+    localISODate, dateParts, calendarDates, semesterName, calendarRow, deadlineBadge, toggleDeadline,
     UPCOMING_COLLAPSED_KEY, upcomingCollapsed, upcomingView,
     FRAME_PAD, FRAME_BORDER, frameGeometry, contentScriptMissing, judgeVisibility, planGuide,
     newGuide, isGuide, pickStep, advanceGuide, korOnlyStep, guideStatus,

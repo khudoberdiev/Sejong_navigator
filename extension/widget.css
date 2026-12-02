@@ -87,4 +87,4 @@
   padding: 2px 8px; border-radius: 12px; font-size: 12px;
   border: 1px solid var(--line); background: var(--hover); color: var(--fg);
 }
-.sn-deadline:hover { border-color: var(--guide); }
+.sn-deadline:hover, .sn-deadline[aria-expanded="true"] { border-color: var(--guide); } /* open: its card is shown */

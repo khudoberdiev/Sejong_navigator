@@ -61,6 +61,7 @@
     // path: the full route from the backend (from portal.root); shown and started trimmed to the
     // tab's site. notice: "You are already in the Library" + the better result it offers.
     const model = { query: "", results: null, chosen: -1, searching: false, path: [], targetId: null, error: "", notice: null, answer: null, calendar: null, didYouMean: null, recent: [] };
+    let calendarToken = 0; // bumped by every calendar card change (setCalendar)
     const settings = { keepEnglish: true, translatePopups: true, display: "widget", uiLanguage: "auto" };
     let languages = [];
     let parts = null;
@@ -176,6 +177,7 @@
       const { q } = parts;
       q.addEventListener("input", () => {
         model.query = q.value;
+        closeCalendar(); // typing a new question: the old card goes
         renderRecent();
         clearTimeout(suggestTimer);
         suggestTimer = setTimeout(updateSuggestions, 150);
@@ -224,11 +226,10 @@
       model.searching = true;
       model.results = null;
       model.answer = null;
-      model.calendar = null;
       model.didYouMean = null;
       parts.route.hidden = true;
       renderRecent();
-      renderCalendar();
+      const token = setCalendar(null);
       renderAnswer();
       renderDidYouMean();
       renderResults();
@@ -244,11 +245,11 @@
         showError(e);
       }
       model.answer = await answer;
-      model.calendar = await calendar;
+      const card = await calendar;
       model.didYouMean = await correction;
       model.searching = false;
       if (destroyed) return;
-      renderCalendar();
+      if (token === calendarToken) setCalendar(card); // unless the card was closed or replaced meanwhile
       renderAnswer();
       renderDidYouMean();
       renderResults();
@@ -470,15 +471,29 @@
     // A hint's "See dates" (data/hints.json calendar_topic): that topic's calendar card, looked up
     // exactly by the backend (GET /calendar?topic=…), shown where the search's card goes.
     async function showCalendarTopic(topic) {
+      const token = ++calendarToken;
+      let card = null;
       try {
-        model.calendar = await adapter.send({ type: "api:calendarTopic", topic, today: S.localISODate(new Date()) });
+        card = await adapter.send({ type: "api:calendarTopic", topic, today: S.localISODate(new Date()) });
       } catch (e) {
-        model.calendar = null;
         showError(e);
       }
-      if (destroyed || !parts) return;
-      renderCalendar();
+      if (destroyed || !parts || token !== calendarToken) return; // closed or replaced meanwhile
+      setCalendar(card, topic);
       if (model.calendar && parts.calendar.scrollIntoView) parts.calendar.scrollIntoView({ block: "nearest" });
+    }
+
+    // Every change of the calendar card goes through here. adapter.onCalendarChange (the widget)
+    // hears which topic's card is open now, or null (closed, or a search's card), so its
+    // "Coming up" item drops its highlight. → the new token: a later change makes it stale.
+    function setCalendar(card, topic) {
+      model.calendar = card || null;
+      if (parts) renderCalendar();
+      if (adapter.onCalendarChange) adapter.onCalendarChange(model.calendar && topic ? topic : null);
+      return ++calendarToken;
+    }
+    function closeCalendar() {
+      setCalendar(null);
     }
 
     // ---------------------------------------------------------------- settings and language
@@ -512,6 +527,7 @@
     return {
       refresh: () => renderGuide(),
       showCalendarTopic: (topic) => showCalendarTopic(topic),
+      closeCalendar: () => closeCalendar(),
       focus: () => parts && parts.q.focus(),
       destroy: () => {
         destroyed = true;
