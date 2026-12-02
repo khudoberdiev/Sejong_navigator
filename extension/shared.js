@@ -999,6 +999,12 @@
     };
   }
 
+  // The line under an empty result list. The backend returns [] when nothing on a Sejong site
+  // is about the query ("pizza near me"). "" when "Did you mean …?" already shows (a typo).
+  function emptyResultsText(query, didYouMean, t) {
+    return didYouMean ? "" : t("no_sejong_page", [String(query || "").trim()]);
+  }
+
   // ------------------------------------------------------------------ guide text (panel + widget)
 
   // Menu names stay Korean + English, whatever the UI language.
@@ -1394,7 +1400,7 @@
     UPCOMING_COLLAPSED_KEY, upcomingCollapsed, upcomingView,
     FRAME_PAD, FRAME_BORDER, frameGeometry, contentScriptMissing, judgeVisibility, planGuide,
     newGuide, isGuide, pickStep, advanceGuide, korOnlyStep, guideStatus,
-    formatMessage, makeTranslator, nameOf, bothNames, crumbsModel, guideMessage, idleMessage,
+    formatMessage, makeTranslator, emptyResultsText, nameOf, bothNames, crumbsModel, guideMessage, idleMessage,
     siteName, siteHome, siteOfUrl, trimRouteForSite, entryOnSite, newTabSite, pickTabForSite,
     WIDGET_MODES, DEFAULT_WIDGET_MODE, WIDGET_MARGIN, widgetMode, clampWidget, placeWidget,
     POPUP_SELECTOR, POPUP_SEMANTIC, POPUP_SITE, POPUP_MAX_TEXT, popupTrigger, popupMessageText,

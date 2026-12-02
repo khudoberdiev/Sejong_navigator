@@ -1,4 +1,13 @@
 {
+  "no_sejong_page": {
+    "message": "“$query$”에 맞는 세종대 페이지가 없어요. 성적, 등록금, 스터디룸 같은 단어로 검색해 보세요.",
+    "description": "Search: no results and no “Did you mean …?”. $query$ is what the user typed.",
+    "placeholders": {
+      "query": {
+        "content": "$1"
+      }
+    }
+  },
   "language_name": {
     "message": "한국어",
     "description": "This language's own name, shown in Settings → UI language."

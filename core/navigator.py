@@ -42,6 +42,31 @@ MIN_EXACT_LEN = 2      # shorter normalized terms are ignored for exact matching
 MIN_FUZZY_LEN = 3      # shorter normalized terms are never matched fuzzily
 MIN_CORRECT_LEN = 5    # did_you_mean() leaves shorter words alone ("show", "the"; "성적" is 6 jamo)
 MIN_PINNED_SCORE = 0.0001  # the calendar card's page, pinned first, when no other result matched
+
+# The absolute relevance gate (_is_relevant). The semantic part is min-max scaled per query,
+# so on its own the best item always looks like a match ("pizza near me" → some page).
+# search() returns [] unless one of these holds:
+#   * the calendar card answers the question
+#   * some item's lexical or synonym score is at least MIN_LEXICAL
+#   * the best item's RAW cosine (before scaling) is at least MIN_RELEVANCE[model]
+# Both numbers come from eval/relevance.py (30 real Sejong questions in English, Korean and
+# Uzbek with typos, 30 unrelated ones), measured 2026-12-02:
+#   MIN_LEXICAL 0.35: unrelated queries reach up to 0.32 by weak fuzzy hits ("cook" ~ "books",
+#     "review" ~ "reviews"); the real queries that need lexical evidence start at 0.67 (gardes,
+#     grdaes). Known leak: "futbol natijalari" 0.63 ("natijalari" ~ "baholash natijalari").
+#   MIN_RELEVANCE, intfloat/multilingual-e5-small (the default model) 0.8212: halfway between
+#     0.8169 (car insurance quote: the highest unrelated cosine without a lexical match, apart
+#     from the leak below) and 0.8255 (how do I renew a libary book: the lowest real query
+#     that only the cosine keeps). Known leak: "how to cook rice" 0.8276. The groups overlap
+#     on cosine alone (lowest real 0.8021, highest unrelated 0.8276): the lexical floor and
+#     the calendar card keep the real queries below 0.8212.
+#   models/e5-small-sejong (fine-tuned): no gate. Its groups do not separate: the lowest real
+#     query that needs the cosine is 0.2660 (reserve a quiet place to study), the highest
+#     unrelated 0.3138 (weather tomorrow), with 8 more unrelated in between.
+#   A model with no entry here (the tests' FakeEmbedder, a new model) is not gated by cosine.
+# Keys are the model's last path part, so a local copy of the same model matches too.
+MIN_LEXICAL = 0.35
+MIN_RELEVANCE: dict[str, float] = {"multilingual-e5-small": 0.8212}
 SEMANTIC_WEIGHT = float(os.environ.get("SEJONG_SEMANTIC_WEIGHT", "0.5"))
 DEFAULT_CACHE_DIR = Path(os.environ.get(
     "SEJONG_CACHE_DIR", Path(__file__).resolve().parent.parent / ".cache" / "embeddings"))
@@ -230,6 +255,15 @@ def _lexical_scores(normalized_query: str) -> dict[str, float]:
     }
 
 
+def _lexical_and_synonym_scores(normalized_query: str) -> dict[str, float]:
+    """{item_id: score} for every item: the lexical score, or a synonym's where that is higher."""
+    lexical = _lexical_scores(normalized_query)
+    for item_id, score in _synonym_scores(normalized_query).items():
+        if score > lexical[item_id]:
+            lexical[item_id] = score
+    return lexical
+
+
 def _exact_score(term: str, query: str) -> float:
     """The exact part of _term_score: the term in the query at a word boundary, len(term) / len(query)."""
     if len(term) >= MIN_EXACT_LEN and (" " + term) in (" " + query):
@@ -279,7 +313,11 @@ def _semantic_scores(query: str) -> dict[str, float]:
     this query gets 1 and the worst gets 0, so ``w`` really sets the balance.
     If every cosine is equal, the semantic part carries no information: all 0.
     """
-    raw = _vector_index().scores(query)
+    return _scaled(_vector_index().scores(query))
+
+
+def _scaled(raw: dict[str, float]) -> dict[str, float]:
+    """Min-max scale raw cosines to [0, 1] (see _semantic_scores)."""
     if not raw:
         return {}
     low, high = min(raw.values()), max(raw.values())
@@ -315,8 +353,9 @@ def search(query: str, k: int) -> list[dict]:
     Returns:
         Up to k dicts, best first. Each has every MenuItem field, ``"kind"``,
         ``"entry_for"`` and ``"score": float`` in [0, 1] (higher is better, rounded to 4 decimals).
-        Ties are broken by id. With w > 0 almost every query returns
-        something, so check the score; with w = 0, [] means no lexical match.
+        Ties are broken by id. [] when nothing on a Sejong site is about the query (the
+        relevance gate, _is_relevant: no calendar card, no lexical or synonym score of at least
+        MIN_LEXICAL, and the best raw cosine under MIN_RELEVANCE), e.g. "pizza near me".
 
     Raises:
         ValueError: if the query is empty or k is outside 1..MAX_K.
@@ -334,11 +373,13 @@ def search_with_weight(query: str, k: int, weight: float) -> list[dict]:
     if not q:
         raise ValueError("query must not be empty")
 
-    lexical = _lexical_scores(q)
-    for item_id, score in _synonym_scores(q).items():  # a synonym counts only where it scores higher
-        if score > lexical[item_id]:
-            lexical[item_id] = score
-    semantic = _semantic_scores(query.strip()) if weight > 0 else {}
+    from core import calendar  # here, not at the top: core.calendar imports this module
+    lexical = _lexical_and_synonym_scores(q)
+    raw = _vector_index().scores(query.strip()) if weight > 0 else {}
+    card = calendar.answer(query, weight=weight)
+    if not _is_relevant(raw, lexical, card):
+        return []  # nothing on a Sejong site is about this ("pizza near me")
+    semantic = _scaled(raw)
 
     text_scores = []
     for item, _ in _search_terms():
@@ -357,18 +398,34 @@ def search_with_weight(query: str, k: int, weight: float) -> list[dict]:
     scored = [(final, items[item_id]) for item_id, final in sorted(finals.items()) if final > 0]  # by id: ties go to the smaller id
 
     results = [{**_item_dict(item), "score": score} for score, item in top_k(scored, k)]
-    return _calendar_page_first(results, query, k, weight, finals)
+    return _calendar_page_first(results, card, k, finals)
 
 
-def _calendar_page_first(results: list[dict], query: str, k: int, weight: float, finals: dict[str, float]) -> list[dict]:
+def min_relevance() -> float | None:
+    """MIN_RELEVANCE for the embedder search uses now, or None (not calibrated: no cosine gate)."""
+    return MIN_RELEVANCE.get(Path(str(_vector_index().embedder.model_name)).name)
+
+
+def _is_relevant(raw: dict[str, float], lexical: dict[str, float], card: dict | None) -> bool:
+    """The absolute relevance gate (see MIN_RELEVANCE): is anything on a Sejong site about this
+    query? Yes when the calendar card answers it, a lexical or synonym score reaches MIN_LEXICAL,
+    or the best RAW cosine reaches the model's MIN_RELEVANCE. An uncalibrated model is not
+    gated by cosine. With w = 0 there is no cosine: lexical evidence or the card decide."""
+    if card is not None or max(lexical.values(), default=0.0) >= MIN_LEXICAL:
+        return True
+    if not raw:
+        return False
+    threshold = min_relevance()
+    return threshold is None or max(raw.values()) >= threshold
+
+
+def _calendar_page_first(results: list[dict], card: dict | None, k: int, finals: dict[str, float]) -> list[dict]:
     """When the calendar card answers the question (core/calendar.py), the page its last button
     opens comes first: the row's related page (수강신청, 등록이력조회/고지서출력, ...) if it has one,
     else 학사일정조회 ("Show me where"). Its score becomes the top score; the rest keep their order
     (the last one drops out if the list was full; if nothing else matched it scores
     MIN_PINNED_SCORE). /search has no "today": the server's date
     picks the card's first row, which only decides which related page."""
-    from core import calendar  # here, not at the top: core.calendar imports this module
-    card = calendar.answer(query, weight=weight)
     if not card or not card["buttons"]:
         return results
     page = card["buttons"][-1]["item"]

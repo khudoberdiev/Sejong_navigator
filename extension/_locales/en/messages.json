@@ -42,8 +42,14 @@
   "searching": {
     "message": "Searching…"
   },
-  "no_match": {
-    "message": "No match."
+  "no_sejong_page": {
+    "message": "No Sejong page found for “$query$”. Try words like grades, tuition or study room.",
+    "description": "Search: no results and no “Did you mean …?”. $query$ is what the user typed.",
+    "placeholders": {
+      "query": {
+        "content": "$1"
+      }
+    }
   },
   "recent_title": {
     "message": "Recent",

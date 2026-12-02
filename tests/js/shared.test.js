@@ -1326,6 +1326,12 @@ test("deadlineBadge: before the start, on the start day, and while a period runs
   eq(T("deadline_item", ["Course registration", "in 3 days"]), "Course registration: in 3 days");
 });
 
+test("emptyResultsText: one line for no results, nothing when Did you mean shows", () => {
+  eq(S.emptyResultsText("  London tower ", null, T),
+     "No Sejong page found for \u201cLondon tower\u201d. Try words like grades, tuition or study room.");
+  eq(S.emptyResultsText("gardes", "grades", T), "");
+});
+
 test("deadlineBadge: Korean title only", () => {
   eq(S.deadlineBadge({ title_ko: "종강일", days_to_start: 21, days_to_end: 21 }, T), { title: "종강일", ko: "종강일", when: "in 21 days" });
 });

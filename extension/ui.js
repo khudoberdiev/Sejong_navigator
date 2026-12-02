@@ -338,7 +338,11 @@
       const ol = parts.results;
       if (model.searching) return ol.replaceChildren(el("li", { class: "muted", text: t("searching") }));
       if (model.results === null) return ol.replaceChildren();
-      if (!model.results.length) return ol.replaceChildren(model.error ? "" : el("li", { class: "muted", text: t("no_match") }));
+      if (!model.results.length) {
+        // "No Sejong page found for …", unless an error, "Did you mean …?" or a card already says something
+        const text = model.error || model.answer || model.calendar ? "" : S.emptyResultsText(model.query, model.didYouMean, t);
+        return ol.replaceChildren(text ? el("li", { class: "muted", text }) : "");
+      }
       ol.replaceChildren(...model.results.map((item, i) => {
         const english = S.englishName(item);
         const li = el("li", { class: i === model.chosen ? "chosen" : "" },
