@@ -16,7 +16,9 @@
 //     and sends messages. It never reads page content.
 //   * deadline badge (compact and full views): the next academic-calendar dates from the backend
 //     (GET /upcoming, only today's date is sent), e.g. "Course registration: in 1 day". A click
-//     opens the full view with that date's calendar card.
+//     opens the full view with that date's calendar card. The "Coming up" header folds the list
+//     into one line with the nearest date (S.upcomingView); collapsed by default, the choice is
+//     saved in chrome.storage.local (upcomingCollapsed) for every tab.
 (function (root) {
   "use strict";
 
@@ -68,9 +70,14 @@
     const compactStatus = UI.el("p", { class: "muted status", "aria-live": "polite", hidden: true });
     const compact = UI.el("div", { class: "sn-compact" }, compactCrumbs, compactStatus, compactEmpty, UI.el("div", { class: "row" }, compactStop, compactDates));
     const full = UI.el("div", { class: "sn-full" });
-    const deadlineHeading = UI.el("p", { class: "sn-deadline-heading" });
+    // "Coming up": a ▶/▼ header like Settings' <summary>; the list folds into a one-line summary
+    const deadlineArrow = UI.el("span", { class: "sn-deadline-arrow", "aria-hidden": "true" });
+    const deadlineHeading = UI.el("span", { class: "sn-deadline-heading" });
+    const deadlineToggle = UI.el("button", { type: "button", class: "sn-deadline-toggle", "aria-expanded": "false", "aria-controls": "sn-deadline-body" },
+      deadlineArrow, deadlineHeading);
     const deadlineList = UI.el("ul", { class: "sn-deadline-list" });
-    const deadlines = UI.el("section", { class: "sn-deadlines", hidden: true }, deadlineHeading, deadlineList);
+    const deadlineBody = UI.el("div", { class: "sn-deadline-body", id: "sn-deadline-body" }, UI.el("div", { class: "sn-deadline-clip" }, deadlineList));
+    const deadlines = UI.el("section", { class: "sn-deadlines", hidden: true, "data-collapsed": "true" }, deadlineToggle, deadlineBody);
     const card = UI.el("div", { class: "sn-card" }, head, deadlines, compact, full);
     const box = UI.el("div", { class: "sn-widget" }, pill, closePill, card);
     shadow.append(style, box);
@@ -108,7 +115,6 @@
         button.title = t("close");
         button.setAttribute("aria-label", t("close"));
       }
-      deadlineHeading.textContent = t("deadline_heading");
       renderDeadlines();
       compactStop.textContent = t("stop");
       compactDates.textContent = t("hint_see_dates");
@@ -154,6 +160,7 @@
     // ---------------------------------------------------------------- deadline badge
 
     let deadlineEvents = [];
+    let deadlinesCollapsed = S.upcomingCollapsed(undefined); // the stored choice arrives with widgetMode
     async function loadDeadlines() {
       try {
         deadlineEvents = await send({ type: "api:upcoming", today: S.localISODate(new Date()) });
@@ -163,8 +170,26 @@
       if (!destroyed) renderDeadlines();
     }
 
+    function renderDeadlineHeader() {
+      const view = S.upcomingView(deadlineEvents, deadlinesCollapsed, t);
+      deadlines.hidden = view.hidden;
+      deadlines.dataset.collapsed = String(view.collapsed);
+      deadlineArrow.textContent = view.collapsed ? "▶" : "▼";
+      deadlineHeading.textContent = view.header;
+      deadlineToggle.setAttribute("aria-expanded", view.expanded);
+      deadlineToggle.title = view.title;
+      deadlineBody.inert = view.collapsed; // folded items are out of the tab order
+    }
+
+    // A <button>: a click, Enter and Space all toggle it. Saved for every tab and page.
+    deadlineToggle.addEventListener("click", () => {
+      deadlinesCollapsed = !deadlinesCollapsed;
+      renderDeadlineHeader();
+      C.storageSet({ [S.UPCOMING_COLLAPSED_KEY]: deadlinesCollapsed });
+    });
+
     function renderDeadlines() {
-      deadlines.hidden = !deadlineEvents.length;
+      renderDeadlineHeader();
       deadlineList.replaceChildren(...deadlineEvents.map((event) => {
         const badge = S.deadlineBadge(event, t);
         const button = UI.el("button", { class: "sn-deadline", title: badge.ko, "aria-label": t("deadline_open_calendar") + ": " + badge.title },
@@ -259,6 +284,11 @@
       }
       if (area === "local" && changes.widgetMode && changes.widgetMode.newValue !== mode) setMode(changes.widgetMode.newValue, false);
       if (area === "local" && changes.widgetPos && !dragging) { home = changes.widgetPos.newValue || null; place(); }
+      const folded = area === "local" && changes[S.UPCOMING_COLLAPSED_KEY];
+      if (folded && S.upcomingCollapsed(folded.newValue) !== deadlinesCollapsed) {
+        deadlinesCollapsed = S.upcomingCollapsed(folded.newValue); // toggled in another tab
+        renderDeadlineHeader();
+      }
     };
     const offStorage = C.onStorageChanged(onStorage);
     I.onChange(() => { if (!destroyed) { applyText(); place(); } });
@@ -266,11 +296,12 @@
     (async () => {
       const [{ css }, stored] = await Promise.all([
         send({ type: "ui:css" }).catch(() => ({ css: "" })),
-        C.storageGet(["widgetMode", "widgetPos"]),
+        C.storageGet(["widgetMode", "widgetPos", S.UPCOMING_COLLAPSED_KEY]),
       ]);
       if (destroyed) return;
       style.textContent = css;
       home = stored.widgetPos || null;
+      deadlinesCollapsed = S.upcomingCollapsed(stored[S.UPCOMING_COLLAPSED_KEY]);
       setMode(stored.widgetMode || S.DEFAULT_WIDGET_MODE, false);
       await renderCompact();
       setImportant(host, { visibility: "visible" });

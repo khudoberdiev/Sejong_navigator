@@ -340,6 +340,31 @@ def test_lru_cache(tmp_path):
     assert result["failures"] == [] and result["passed"] == 10, result
 
 
+@needs_jsc
+def test_upcoming_section_toggle_and_collapsed_summary(tmp_path):
+    script = tmp_path / "upcoming.js"
+    script.write_text((ROOT / "tests" / "js" / "fake_chrome.js").read_text(encoding="utf-8") + "\n"
+                      + (EXT / "context.js").read_text(encoding="utf-8") + "\n"
+                      + (EXT / "shared.js").read_text(encoding="utf-8") + "\n"
+                      + "const EN_MESSAGES = " + MESSAGES.read_text(encoding="utf-8") + ";\n"
+                      + (ROOT / "tests" / "js" / "upcoming.test.js").read_text(encoding="utf-8"), encoding="utf-8")
+    proc = subprocess.run([str(JSC), str(script)], capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    result = json.loads(next(line for line in proc.stdout.splitlines() if line.startswith("RESULT "))[7:])
+    assert result["failures"] == [] and result["passed"] == 6, result
+
+
+def test_upcoming_section_is_a_real_toggle_with_reduced_motion():
+    widget = (EXT / "widget.js").read_text(encoding="utf-8")
+    assert '"aria-expanded"' in widget and 'setAttribute("aria-expanded", view.expanded)' in widget
+    assert 'UI.el("button", { type: "button", class: "sn-deadline-toggle"' in widget  # Enter/Space for free
+    assert "C.storageSet({ [S.UPCOMING_COLLAPSED_KEY]: deadlinesCollapsed })" in widget
+    css = (EXT / "widget.css").read_text(encoding="utf-8")
+    assert "transition: grid-template-rows 150ms" in css
+    reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
+    assert ".sn-deadline-body { transition: none; }" in reduced
+
+
 def test_recent_pages_store_only_id_and_name():
     # privacy: the Recent list keeps a menu item's id and name, in chrome.storage.local only
     bg = (EXT / "background.js").read_text(encoding="utf-8")

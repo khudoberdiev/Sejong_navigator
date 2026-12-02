@@ -758,6 +758,26 @@
     "message": "Open the calendar card for this date",
     "description": "Deadline badge button (tooltip, screen readers)."
   },
+  "deadline_heading_collapsed": {
+    "message": "$heading$ · $next$",
+    "description": "Widget: the folded “Coming up” header with the nearest date, e.g. “Coming up · Tuition bill: ends in 2 days”.",
+    "placeholders": {
+      "heading": {
+        "content": "$1"
+      },
+      "next": {
+        "content": "$2"
+      }
+    }
+  },
+  "deadline_show_all": {
+    "message": "Show all upcoming dates",
+    "description": "Widget: tooltip of the folded “Coming up” header."
+  },
+  "deadline_hide_all": {
+    "message": "Hide the list of upcoming dates",
+    "description": "Widget: tooltip of the open “Coming up” header."
+  },
   "date_weekdays": {
     "message": "Sun Mon Tue Wed Thu Fri Sat",
     "description": "Short weekday names, Sunday first, separated by spaces."

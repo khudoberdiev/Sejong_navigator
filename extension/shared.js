@@ -857,6 +857,33 @@
     return { title: event.title_en || event.title_ko || "", ko: event.title_ko || "", when };
   }
 
+  // The "Coming up" section folds. chrome.storage.local[UPCOMING_COLLAPSED_KEY] keeps the
+  // user's choice for every tab; nothing stored yet = collapsed (the default).
+  const UPCOMING_COLLAPSED_KEY = "upcomingCollapsed";
+  function upcomingCollapsed(stored) {
+    return stored !== false;
+  }
+
+  // What the section shows (widget.js renders exactly this):
+  //   no events  → hidden
+  //   collapsed  → header "Coming up · Tuition bill: ends in 2 days" (the nearest event:
+  //                GET /upcoming lists them by start date, running periods first)
+  //   expanded   → header "Coming up" and the full list
+  // expanded is the aria-expanded value; title is the header's tooltip (what a click does).
+  function upcomingView(events, collapsed, t) {
+    const list = Array.isArray(events) ? events : [];
+    if (!list.length) return { hidden: true, collapsed, expanded: "false", header: "", title: "" };
+    let header = t("deadline_heading");
+    if (collapsed) {
+      const next = deadlineBadge(list[0], t);
+      header = t("deadline_heading_collapsed", [header, t("deadline_item", [next.title, next.when])]);
+    }
+    return {
+      hidden: false, collapsed, expanded: collapsed ? "false" : "true", header,
+      title: collapsed ? t("deadline_show_all") : t("deadline_hide_all"),
+    };
+  }
+
   // ------------------------------------------------------------------ sites in the guide
 
   // A site's name for users (never the internal code). inSentence: the form that follows
@@ -1336,6 +1363,7 @@
     widgetWanted, toolbarAction,
     answerTokens, triggerMatches, answerFor, hintFor, extraStepItem, hintCalendarTopic, finishedMessage,
     localISODate, dateParts, calendarDates, calendarRow, deadlineBadge,
+    UPCOMING_COLLAPSED_KEY, upcomingCollapsed, upcomingView,
     FRAME_PAD, FRAME_BORDER, frameGeometry, contentScriptMissing, judgeVisibility, planGuide,
     newGuide, isGuide, pickStep, advanceGuide, korOnlyStep, guideStatus,
     formatMessage, makeTranslator, nameOf, bothNames, crumbsModel, guideMessage, idleMessage,

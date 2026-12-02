@@ -62,8 +62,26 @@
 
 /* deadline badge: the next academic-calendar dates (compact and full views) */
 .sn-deadlines { margin: 0 0 6px; padding: 0 0 6px; border-bottom: 1px solid var(--line); }
-.sn-deadline-heading { margin: 0 0 2px; font-size: 12px; color: var(--muted); }
-.sn-deadline-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+/* The header looks like Settings' <summary> (ui.css .settings summary): muted text, ▶/▼ first */
+.sn-deadline-toggle {
+  display: flex; align-items: baseline; gap: 4px; width: 100%; min-width: 0;
+  margin: 0; padding: 0; border: 0; border-radius: 0; background: none;
+  font: inherit; color: var(--muted); text-align: left; cursor: pointer;
+}
+.sn-deadline-toggle:hover { background: none; }
+.sn-deadline-arrow { flex: none; font-size: 0.75em; }
+.sn-deadline-heading { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Folding: grid rows 1fr → 0fr animates to the list's real height (no fixed max-height) */
+.sn-deadline-body {
+  display: grid; grid-template-rows: 1fr;
+  transition: grid-template-rows 150ms ease, visibility 150ms;
+}
+.sn-deadlines[data-collapsed="true"] .sn-deadline-body { grid-template-rows: 0fr; visibility: hidden; }
+.sn-deadline-clip { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .sn-deadline-body { transition: none; }
+}
+.sn-deadline-list { list-style: none; margin: 0; padding: 4px 0 1px; display: flex; flex-direction: column; gap: 3px; }
 .sn-deadline {
   width: 100%; text-align: left;
   padding: 2px 8px; border-radius: 12px; font-size: 12px;

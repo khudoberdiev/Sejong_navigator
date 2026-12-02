@@ -57,6 +57,26 @@
     "message": "이 일정의 학사일정 카드 열기",
     "description": "Deadline badge button (tooltip, screen readers)."
   },
+  "deadline_heading_collapsed": {
+    "message": "$heading$ · $next$",
+    "description": "Widget: the folded “Coming up” header with the nearest date, e.g. “Coming up · Tuition bill: ends in 2 days”.",
+    "placeholders": {
+      "heading": {
+        "content": "$1"
+      },
+      "next": {
+        "content": "$2"
+      }
+    }
+  },
+  "deadline_show_all": {
+    "message": "다가오는 일정 모두 보기",
+    "description": "Widget: tooltip of the folded “Coming up” header."
+  },
+  "deadline_hide_all": {
+    "message": "다가오는 일정 목록 숨기기",
+    "description": "Widget: tooltip of the open “Coming up” header."
+  },
   "did_you_mean": {
     "message": "$word$을(를) 찾으셨나요?",
     "description": "Above the search results when the query has a typo. $word$ is the corrected query, shown as a link that searches for it.",
