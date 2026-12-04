@@ -1336,9 +1336,25 @@ test("deadlineBadge: Korean title only", () => {
   eq(S.deadlineBadge({ title_ko: "종강일", days_to_start: 21, days_to_end: 21 }, T), { title: "종강일", ko: "종강일", when: "in 21 days" });
 });
 
-test("did_you_mean: the corrected word sits between the two halves (ui.js renders it as a link)", () => {
-  eq(T("did_you_mean", ["grades"]), "Did you mean grades?");
-  eq(T("did_you_mean", ["\u0000"]).split("\u0000"), ["Did you mean ", "?"]);
+test("didYouMeanParts: the word is the link, the space before it, the ? after it", () => {
+  eq(S.didYouMeanParts("grades", T), ["Did you mean ", "grades", "?"]);
+  eq(S.didYouMeanParts("my grades", T), ["Did you mean ", "my grades", "?"]);
+  const KO = S.makeTranslator(KO_MESSAGES, T);
+  eq(S.didYouMeanParts("grades", KO), ["혹시 ", "grades", "을(를) 찾으셨나요?"]);
+  // chrome.i18n.getMessage drops "\u0000" (the old marker): "Did you mean ?grades". No marker now.
+  const chromeLike = (key, subs) => T(key, subs).replace(/\u0000/g, "");
+  eq(S.didYouMeanParts("grades", chromeLike), ["Did you mean ", "grades", "?"]);
+  eq(S.didYouMeanParts("grades", () => "Something else"), ["Something else", "grades", ""]); // never throws
+});
+
+test("clearedSearch: Esc / x go back to the empty state, so Recent shows again", () => {
+  const model = { query: "gardes", results: [{ id: "a" }], chosen: 0, searching: false, path: [{ id: "p" }],
+    targetId: "a", notice: { text: "x" }, answer: { message: "m" }, calendar: { rows: [] }, didYouMean: "grades",
+    error: "", recent: [{ id: "r" }] };
+  Object.assign(model, S.clearedSearch());
+  eq(model, { query: "", results: null, chosen: -1, searching: false, path: [], targetId: null, notice: null,
+    answer: null, calendar: null, didYouMean: null, error: "", recent: [{ id: "r" }] }); // Recent kept
+  ok(S.clearedSearch() !== S.clearedSearch() && S.clearedSearch().path !== S.clearedSearch().path); // fresh each time
 });
 
 print("RESULT " + JSON.stringify({ passed, failures }));

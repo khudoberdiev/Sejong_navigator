@@ -999,6 +999,22 @@
     };
   }
 
+  // "Did you mean grades?" as [before, word, after], so ui.js can make the word a link. Split
+  // around the word itself, never a marker character: chrome.i18n.getMessage drops "\u0000",
+  // which put the whole sentence before the link ("Did you mean ?grades").
+  function didYouMeanParts(word, t) {
+    const text = t("did_you_mean", [word]);
+    const at = text.indexOf(word);
+    return at < 0 ? [text, word, ""] : [text.slice(0, at), word, text.slice(at + word.length)];
+  }
+
+  // The search's empty state (Esc, or the search box's ×): no query, results, cards or click
+  // path, so the Recent list shows again. ui.js copies these fields onto its model.
+  function clearedSearch() {
+    return { query: "", results: null, chosen: -1, searching: false, path: [], targetId: null,
+      notice: null, answer: null, calendar: null, didYouMean: null };
+  }
+
   // The line under an empty result list. The backend returns [] when nothing on a Sejong site
   // is about the query ("pizza near me"). "" when "Did you mean …?" already shows (a typo).
   function emptyResultsText(query, didYouMean, t) {
@@ -1400,7 +1416,7 @@
     UPCOMING_COLLAPSED_KEY, upcomingCollapsed, upcomingView,
     FRAME_PAD, FRAME_BORDER, frameGeometry, contentScriptMissing, judgeVisibility, planGuide,
     newGuide, isGuide, pickStep, advanceGuide, korOnlyStep, guideStatus,
-    formatMessage, makeTranslator, emptyResultsText, nameOf, bothNames, crumbsModel, guideMessage, idleMessage,
+    formatMessage, makeTranslator, didYouMeanParts, clearedSearch, emptyResultsText, nameOf, bothNames, crumbsModel, guideMessage, idleMessage,
     siteName, siteHome, siteOfUrl, trimRouteForSite, entryOnSite, newTabSite, pickTabForSite,
     WIDGET_MODES, DEFAULT_WIDGET_MODE, WIDGET_MARGIN, widgetMode, clampWidget, placeWidget,
     POPUP_SELECTOR, POPUP_SEMANTIC, POPUP_SITE, POPUP_MAX_TEXT, popupTrigger, popupMessageText,

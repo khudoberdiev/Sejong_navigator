@@ -127,7 +127,7 @@
     "description": "Widget: tooltip of the open “Coming up” header."
   },
   "did_you_mean": {
-    "message": "$word$을(를) 찾으셨나요?",
+    "message": "혹시 $word$을(를) 찾으셨나요?",
     "description": "Above the search results when the query has a typo. $word$ is the corrected query, shown as a link that searches for it.",
     "placeholders": {
       "word": {

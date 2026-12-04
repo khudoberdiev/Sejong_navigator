@@ -62,6 +62,7 @@
     // tab's site. notice: "You are already in the Library" + the better result it offers.
     const model = { query: "", results: null, chosen: -1, searching: false, path: [], targetId: null, error: "", notice: null, answer: null, calendar: null, didYouMean: null, recent: [] };
     let calendarToken = 0; // bumped by every calendar card change (setCalendar)
+    let searchToken = 0;   // bumped by every search and every clear: older answers are dropped
     const settings = { keepEnglish: true, translatePopups: true, display: "widget", uiLanguage: "auto" };
     let languages = [];
     let parts = null;
@@ -176,6 +177,7 @@
     function wire() {
       const { q } = parts;
       q.addEventListener("input", () => {
+        if (!q.value) return clearSearch(); // the box's × (or everything deleted): the empty state
         model.query = q.value;
         closeCalendar(); // typing a new question: the old card goes
         renderRecent();
@@ -196,7 +198,11 @@
           hideSuggestions();
           runSearch(q.value);
         }
-        if (e.key === "Escape") hideSuggestions();
+        if (e.key === "Escape") {
+          e.preventDefault(); // we clear the box ourselves, once
+          q.value = "";
+          clearSearch();
+        }
       });
       q.addEventListener("blur", () => setTimeout(() => !destroyed && hideSuggestions(), 100));
 
@@ -220,8 +226,25 @@
 
     // ---------------------------------------------------------------- results and route
 
+    // Esc or the box's ×: no query, results, cards or click path; the Recent list shows again.
+    // A running guide stays (renderGuide shows it). A search still on its way is dropped.
+    function clearSearch() {
+      searchToken++;
+      clearTimeout(suggestTimer);
+      hideSuggestions();
+      Object.assign(model, S.clearedSearch());
+      setCalendar(null);
+      renderRecent();
+      renderAnswer();
+      renderDidYouMean();
+      renderResults();
+      renderNotice();
+      renderGuide();
+    }
+
     async function runSearch(text) {
       if (!text.trim()) return;
+      const search = ++searchToken;
       model.query = text;
       model.searching = true;
       model.results = null;
@@ -236,19 +259,22 @@
       const correction = adapter.send({ type: "api:didYouMean", query: text }).catch(() => null);
       const answer = adapter.send({ type: "ui:answer", query: text }).catch(() => null);
       const calendar = adapter.send({ type: "api:calendar", query: text, today: S.localISODate(new Date()) }).catch(() => null);
+      let results, failure = null;
       try {
-        model.results = await adapter.send({ type: "api:search", query: text, k: CONFIG.SEARCH_K });
-        model.error = "";
-        parts.error.hidden = true;
+        results = await adapter.send({ type: "api:search", query: text, k: CONFIG.SEARCH_K });
       } catch (e) {
-        model.results = [];
-        showError(e);
+        results = [];
+        failure = e;
       }
-      model.answer = await answer;
-      const card = await calendar;
-      model.didYouMean = await correction;
+      const found = { answer: await answer, card: await calendar, didYouMean: await correction };
+      if (destroyed || search !== searchToken) return; // cleared (Esc, ×) or a newer search meanwhile
+      model.results = results;
+      if (failure) showError(failure);
+      else { model.error = ""; parts.error.hidden = true; }
+      model.answer = found.answer;
+      const card = found.card;
+      model.didYouMean = found.didYouMean;
       model.searching = false;
-      if (destroyed) return;
       if (token === calendarToken) setCalendar(card); // unless the card was closed or replaced meanwhile
       renderAnswer();
       renderDidYouMean();
@@ -289,8 +315,8 @@
         hideSuggestions();
         runSearch(fix);
       });
-      const [before, after] = t("did_you_mean", ["\u0000"]).split("\u0000");
-      parts.didYouMean.replaceChildren(before || "", link, after || "");
+      const [before, , after] = S.didYouMeanParts(fix, t);
+      parts.didYouMean.replaceChildren(before, link, after);
     }
 
     // The calendar card: dates as text only (titles from the calendar, formats from messages.json).

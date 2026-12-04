@@ -55,6 +55,7 @@ def js_run(tmp_path_factory):
     script.write_text(
         (EXT / "shared.js").read_text(encoding="utf-8") + "\n"
         + "const EN_MESSAGES = " + MESSAGES.read_text(encoding="utf-8") + ";\n"
+        + "const KO_MESSAGES = " + (EXT / "_locales" / "ko" / "messages.json").read_text(encoding="utf-8") + ";\n"
         + "const USED_KEYS = " + json.dumps(sorted(used_message_keys())) + ";\n"
         + "const GLOSSARY = " + (EXT / "data" / "glossary.json").read_text(encoding="utf-8") + ";\n"
         + "const PHRASEBOOK = " + (EXT / "data" / "phrasebook.json").read_text(encoding="utf-8") + ";\n"
@@ -364,6 +365,26 @@ def test_upcoming_section_is_a_real_toggle_with_reduced_motion():
     assert "transition: grid-template-rows 150ms" in css
     reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
     assert ".sn-deadline-body { transition: none; }" in reduced
+
+
+def test_escape_and_the_search_box_x_go_back_to_the_empty_state():
+    # Both clear through clearSearch() (S.clearedSearch(): tests/js/shared.test.js), so the old
+    # results and click path go and the Recent list shows again.
+    ui = (EXT / "ui.js").read_text(encoding="utf-8")
+    keydown = ui.split('q.addEventListener("keydown"', 1)[1].split("\n      });", 1)[0]
+    assert 'if (e.key === "Escape") {' in keydown and 'q.value = "";' in keydown and "clearSearch();" in keydown
+    assert 'if (!q.value) return clearSearch();' in ui  # the type="search" box's own ×
+    clear = ui.split("function clearSearch() {", 1)[1].split("\n    }", 1)[0]
+    assert "Object.assign(model, S.clearedSearch())" in clear and "searchToken++" in clear
+    for render in ("renderRecent()", "renderResults()", "renderDidYouMean()", "renderAnswer()", "renderGuide()", "setCalendar(null)"):
+        assert render in clear, render
+    assert "search !== searchToken" in ui  # a search answered after Esc does not come back
+
+
+def test_did_you_mean_never_splits_on_a_marker_character():
+    ui = (EXT / "ui.js").read_text(encoding="utf-8")
+    assert "\\u0000" not in ui.split("function renderDidYouMean()", 1)[1].split("\n    }", 1)[0]
+    assert "S.didYouMeanParts(fix, t)" in ui
 
 
 def test_recent_pages_store_only_id_and_name():
